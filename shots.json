@@ -1,0 +1,6 @@
+[
+  { "name": "1-pier-cover.jpg", "query": "?shot=pier&seed=7" },
+  { "name": "2-parlor-steam.jpg", "query": "?shot=parlor&seed=7" },
+  { "name": "3-belfry-bells.jpg", "query": "?shot=belfry&seed=7" },
+  { "name": "4-vault-prism.jpg", "query": "?shot=vault&seed=7" }
+]
