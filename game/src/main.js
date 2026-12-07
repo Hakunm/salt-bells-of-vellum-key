@@ -7,8 +7,8 @@ import { attachInput } from './input.js';
 import { updateWalker } from './walker.js';
 import { updatePuzzles } from './puzzles.js';
 import { stageGameplayShot } from './shots.js';
+import { renderScene } from './renderer.js';
 import { renderHud } from './ui.js';
-import { renderScene } from './painter.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -17,21 +17,14 @@ const seed = Number(params.get('seed')) || 7;
 const shotName = params.get('shot');
 
 const audio = new HarborAudio();
-let state = createInitialState(seed);
+const state = createInitialState(seed);
 
 function resizeCanvas() {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const availW = window.innerWidth;
-  const availH = window.innerHeight;
   const aspect = CANVAS_WIDTH / CANVAS_HEIGHT;
-
-  let cssW = availW;
-  let cssH = availW / aspect;
-  if (cssH > availH) {
-    cssH = availH;
-    cssW = availH * aspect;
-  }
-
+  let cssW = window.innerWidth;
+  let cssH = cssW / aspect;
+  if (cssH > window.innerHeight) { cssH = window.innerHeight; cssW = cssH * aspect; }
   canvas.style.width = `${Math.floor(cssW)}px`;
   canvas.style.height = `${Math.floor(cssH)}px`;
   canvas.width = Math.round(CANVAS_WIDTH * dpr);
@@ -41,29 +34,16 @@ function resizeCanvas() {
 
 function updateState(dt) {
   state.time += dt;
-
-  if (state.halvorTalkTimer > 0) {
-    state.halvorTalkTimer = Math.max(0, state.halvorTalkTimer - dt);
-  }
-
-  // Smooth vault seawater drain animation
+  if (state.halvorTalkTimer > 0) state.halvorTalkTimer = Math.max(0, state.halvorTalkTimer - dt);
   if (state.flags.vaultDrained && state.flags.vaultDrainLevel > 0) {
     state.flags.vaultDrainLevel = Math.max(0, state.flags.vaultDrainLevel - dt * 0.55);
   }
-
-  // Smooth golden lighthouse ignition warm-up
   if (state.flags.beaconLit && state.flags.beaconWarmup < 1) {
     state.flags.beaconWarmup = Math.min(1, state.flags.beaconWarmup + dt * 0.65);
   }
-
-  // Brisk dialogue typewriter progression (95 chars/sec, instant-skip on click)
   if (state.dialogue && state.dialogue.visibleChars < state.dialogue.fullText.length) {
-    state.dialogue.visibleChars = Math.min(
-      state.dialogue.fullText.length,
-      state.dialogue.visibleChars + dt * 95
-    );
+    state.dialogue.visibleChars = Math.min(state.dialogue.fullText.length, state.dialogue.visibleChars + dt * 98);
   }
-
   updateWalker(state, dt, audio);
   updatePuzzles(state, dt);
 }
@@ -75,32 +55,27 @@ function drawFrame() {
 }
 
 function resetGame() {
-  state = createInitialState(seed);
+  Object.assign(state, createInitialState(seed));
   state.mode = 'play';
   audio.setRoomTone('pier');
 }
 
 resizeCanvas();
 window.addEventListener('resize', resizeCanvas);
-
-// Expose clean read-only test handle for automated end-to-end verification
-window.__VELLUM_KEY__ = {
-  getState: () => state,
-  renderOnce: drawFrame,
-};
+window.__VELLUM_KEY__ = { getState: () => state, renderOnce: drawFrame };
 
 if (shotName) {
   stageGameplayShot(shotName, state);
   drawFrame();
 } else {
   attachInput(canvas, state, audio, resetGame);
-  let lastTs = performance.now();
-  function tick(now) {
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-    lastTs = now;
+  let last = performance.now();
+  const tick = (now) => {
+    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+    last = now;
     updateState(dt);
     drawFrame();
     requestAnimationFrame(tick);
-  }
+  };
   requestAnimationFrame(tick);
 }

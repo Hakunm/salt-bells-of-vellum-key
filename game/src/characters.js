@@ -1,282 +1,185 @@
-// Silhouette-first painterly character & portrait renderers for Maren Kestrel
-// (protagonist) and Old Halvor the Keeper (memory-aware NPC).
+// Silhouette-first painterly character & expressive portrait renderers for
+// Maren Kestrel (harbor bell-tuner) and Old Halvor the Keeper (memory-aware NPC).
 
 import { getCharacterScale } from './rooms.js';
+import {
+  drawRadialGlow,
+  fillCircle,
+  fillEllipse,
+  fillPoly,
+  fillRect,
+  fillRoundRect,
+  linGrad,
+  strokeLines,
+} from './brush.js';
 
 export function drawMaren(ctx, state) {
   const p = state.player;
-  const scale = getCharacterScale(state.room, p.y) * 1.08;
-  const walkBob = p.walking ? Math.abs(Math.sin(p.walkPhase)) * 5.5 : Math.sin(state.time * 2.1) * 1.4;
+  const scale = getCharacterScale(state.room, p.y) * 1.09;
+  const bob = p.walking ? Math.abs(Math.sin(p.walkPhase)) * 5.2 : Math.sin(state.time * 2.1) * 1.2;
   const stride = p.walking ? Math.sin(p.walkPhase) : 0;
   const reach = p.reachTimer > 0 ? Math.sin((p.reachTimer / 0.42) * Math.PI) : 0;
-  const lanternGlow = 0.88 + Math.sin(state.time * 6.4) * 0.08;
+  const glow = 0.9 + Math.sin(state.time * 6.4) * 0.08;
 
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.scale(scale, scale);
 
-  // Soft warm amber lantern pool cast onto wet stones/planks beneath Maren
-  const floorPool = ctx.createRadialGradient(p.facing * 26, -6, 6, p.facing * 12, -2, 152);
-  floorPool.addColorStop(0, `rgba(255, 200, 108, ${0.30 * lanternGlow})`);
-  floorPool.addColorStop(0.5, `rgba(232, 146, 62, ${0.12 * lanternGlow})`);
-  floorPool.addColorStop(1, 'rgba(232, 146, 62, 0)');
-  ctx.fillStyle = floorPool;
-  ctx.beginPath();
-  ctx.ellipse(p.facing * 14, 0, 142, 36, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Grounded contact shadow
-  ctx.fillStyle = 'rgba(5, 10, 16, 0.58)';
-  ctx.beginPath();
-  ctx.ellipse(0, 2, 36, 10, 0, 0, Math.PI * 2);
-  ctx.fill();
+  drawRadialGlow(ctx, p.facing * 20, -2, 8, 148, [[0, `rgba(255,206,114,${0.34 * glow})`], [0.45, `rgba(232,146,58,${0.14 * glow})`], [1, 'rgba(232,146,58,0)']], 0.26);
+  fillEllipse(ctx, 0, 2, 34, 9.5, 'rgba(4,9,15,0.62)');
 
   ctx.scale(p.facing, 1);
-  ctx.translate(0, -walkBob);
+  ctx.translate(0, -bob);
+  drawBoot(ctx, -6 - stride * 11, -38, -stride * 0.34, '#18212c', '#0e141c', false);
+  drawBoot(ctx, 6 + stride * 11, -38, stride * 0.36, '#233142', '#141c26', true);
 
-  // Back leg & buckled storm boot
-  ctx.save();
-  ctx.translate(-5 - stride * 11, -38);
-  ctx.rotate(-stride * 0.34);
-  ctx.fillStyle = '#1b2430';
+  // Flowing knitted sea-teal wool scarf
+  const wind = Math.sin(state.time * 4.2 + stride) * 6.5;
+  ctx.fillStyle = linGrad(ctx, -10, -114, -64, -76, [[0, '#347d8e'], [0.55, '#225969'], [1, '#143945']]);
   ctx.beginPath();
-  ctx.roundRect(-7, 0, 14, 34, 4);
-  ctx.fill();
-  ctx.fillStyle = '#111720';
-  ctx.beginPath();
-  ctx.moveTo(-8, 28);
-  ctx.lineTo(14, 30);
-  ctx.lineTo(16, 38);
-  ctx.lineTo(-9, 38);
+  ctx.moveTo(-9, -115);
+  ctx.bezierCurveTo(-28, -112, -46, -100 + wind * 0.6, -62, -84 + wind);
+  ctx.quadraticCurveTo(-50, -72 + wind, -36, -80 + wind * 0.7);
+  ctx.quadraticCurveTo(-22, -88, -11, -98);
   ctx.closePath();
   ctx.fill();
-  ctx.restore();
-
-  // Front leg & buckled storm boot
-  ctx.save();
-  ctx.translate(6 + stride * 11, -38);
-  ctx.rotate(stride * 0.36);
-  ctx.fillStyle = '#253344';
+  ctx.strokeStyle = '#8ad3d8';
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.roundRect(-7, 0, 14, 34, 4);
-  ctx.fill();
-  ctx.fillStyle = '#161e29';
-  ctx.beginPath();
-  ctx.moveTo(-8, 28);
-  ctx.lineTo(15, 30);
-  ctx.lineTo(17, 38);
-  ctx.lineTo(-9, 38);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#d4a34f';
-  ctx.fillRect(-5, 16, 8, 3);
-  ctx.restore();
-
-  // Billowing knitted teal-slate wool scarf streaming behind in sea breeze
-  const windWave = Math.sin(state.time * 4.2 + stride) * 7;
-  ctx.fillStyle = '#275c6e';
-  ctx.beginPath();
-  ctx.moveTo(-10, -114);
-  ctx.quadraticCurveTo(-38, -106 + windWave * 0.5, -56, -88 + windWave);
-  ctx.quadraticCurveTo(-44, -74 + windWave, -14, -95);
-  ctx.closePath();
-  ctx.fill();
-  // Scarf knit stripe & tassels
-  ctx.strokeStyle = '#75bcc5';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(-14, -107);
-  ctx.quadraticCurveTo(-36, -100 + windWave * 0.5, -51, -87 + windWave);
+  ctx.moveTo(-14, -109);
+  ctx.quadraticCurveTo(-38, -100 + wind * 0.5, -56, -84 + wind);
   ctx.stroke();
+  strokeLines(ctx, [0, 1, 2].map((i) => [-58 + i * 3, -83 + wind + i * 2, -66 + i * 3, -76 + wind + i * 3]), '#e5b864', 1.2);
 
-  // Flared waxed-ochre storm coat with rich cloth drapery folds
-  const coatGrad = ctx.createLinearGradient(-28, -120, 30, -24);
-  coatGrad.addColorStop(0, '#e3a83f');
-  coatGrad.addColorStop(0.45, '#c17d24');
-  coatGrad.addColorStop(1, '#6c3e12');
-  ctx.fillStyle = coatGrad;
+  // Tailored waxed-ochre storm coat with pleats & shoulder capelet
+  ctx.fillStyle = linGrad(ctx, -28, -120, 32, -24, [[0, '#7c4816'], [0.32, '#c57f24'], [0.75, '#e9b044'], [1, '#945a1a']]);
   ctx.beginPath();
   ctx.moveTo(-15, -116);
-  ctx.lineTo(14, -116);
-  ctx.quadraticCurveTo(23, -78, 31 + stride * 3, -28);
-  ctx.quadraticCurveTo(0, -20, -34 - stride * 3, -28);
-  ctx.quadraticCurveTo(-24, -76, -15, -116);
+  ctx.lineTo(13, -116);
+  ctx.bezierCurveTo(20, -90, 26, -58, 32 + stride * 3, -27);
+  ctx.quadraticCurveTo(2, -19, -35 - stride * 3, -27);
+  ctx.bezierCurveTo(-28, -58, -22, -88, -15, -116);
   ctx.closePath();
   ctx.fill();
 
-  // Deep painted coat shadow pleat & oilskin highlight edge
-  ctx.fillStyle = 'rgba(28, 16, 8, 0.30)';
-  ctx.beginPath();
-  ctx.moveTo(-6, -110);
-  ctx.quadraticCurveTo(-18, -72, -27, -29);
-  ctx.lineTo(-9, -26);
-  ctx.quadraticCurveTo(-5, -68, -2, -110);
-  ctx.closePath();
-  ctx.fill();
-
-  // Oilskin storm shoulder capelet (distinctive maritime silhouette!)
-  ctx.fillStyle = '#b4711d';
-  ctx.beginPath();
-  ctx.moveTo(-19, -112);
-  ctx.quadraticCurveTo(-24, -94, -18, -86);
-  ctx.quadraticCurveTo(0, -82, 18, -88);
-  ctx.quadraticCurveTo(21, -102, 14, -114);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 226, 150, 0.72)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(14, -114);
-  ctx.quadraticCurveTo(22, -78, 30 + stride * 3, -30);
-  ctx.stroke();
-
-  // Leather harbor belt, satchel pouch & heirloom Brass Tuning Fork at hip
-  ctx.fillStyle = '#332014';
-  ctx.fillRect(-19, -76, 39, 7);
-  ctx.fillStyle = '#e7b856';
-  ctx.fillRect(4, -77, 7, 9);
-  ctx.fillStyle = '#4a2e19';
-  ctx.beginPath();
-  ctx.roundRect(-22, -72, 15, 18, 3);
-  ctx.fill();
-  ctx.strokeStyle = '#f2cc6c';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-9, -70);
-  ctx.lineTo(-13, -55);
-  ctx.moveTo(-13, -55);
-  ctx.lineTo(-17, -45);
-  ctx.moveTo(-13, -55);
-  ctx.lineTo(-9, -44);
-  ctx.stroke();
-
-  // Coat brass buttons
-  ctx.fillStyle = '#f5cf74';
-  for (let i = 0; i < 3; i++) {
+  for (const [col, ax, bx, cx, dx, ex] of [
+    ['rgba(28,15,6,0.34)', -9, -20, -31, -14, -3],
+    ['rgba(255,224,148,0.24)', 4, 15, 24, 14, 1],
+  ]) {
+    ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.arc(8, -101 + i * 11, 2.2, 0, Math.PI * 2);
+    ctx.moveTo(ax, -112);
+    ctx.quadraticCurveTo(bx, -72, cx, -27);
+    ctx.lineTo(dx, -24);
+    ctx.quadraticCurveTo((dx + ex) * 0.5, -68, ex, -112);
+    ctx.closePath();
     ctx.fill();
   }
 
-  // Upturned storm collar & knit neck-wrap
-  ctx.fillStyle = '#995c16';
+  ctx.fillStyle = linGrad(ctx, -20, -114, 22, -84, [[0, '#8d5216'], [0.65, '#ca8628'], [1, '#f1c260']]);
   ctx.beginPath();
-  ctx.moveTo(-18, -112);
-  ctx.lineTo(-12, -125);
-  ctx.lineTo(15, -125);
-  ctx.lineTo(19, -112);
+  ctx.moveTo(-19, -112);
+  ctx.quadraticCurveTo(-25, -94, -18, -85);
+  ctx.quadraticCurveTo(0, -80, 19, -87);
+  ctx.quadraticCurveTo(22, -102, 14, -114);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#2d6a7b';
+  ctx.strokeStyle = 'rgba(255,232,168,0.78)';
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.roundRect(-14, -120, 29, 10, 5);
-  ctx.fill();
-
-  // Head & expressive sunlit profile
-  ctx.fillStyle = '#edc7a2';
-  ctx.beginPath();
-  ctx.ellipse(2, -135, 12.5, 14.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#d9ab84';
-  ctx.beginPath();
-  ctx.moveTo(13, -136);
-  ctx.lineTo(17.5, -132);
-  ctx.lineTo(13, -129.5);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#1b1d24';
-  ctx.beginPath();
-  ctx.arc(9.5, -136.5, 1.9, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Windswept dark maritime bob + glowing warm rim-light
-  ctx.fillStyle = '#1a1e29';
-  ctx.beginPath();
-  ctx.moveTo(-12, -133);
-  ctx.quadraticCurveTo(-16, -155, 4, -153);
-  ctx.quadraticCurveTo(18, -150, 15, -140);
-  ctx.quadraticCurveTo(5, -144, -2, -135);
-  ctx.quadraticCurveTo(-7, -123, -17, -124);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 218, 144, 0.58)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(-4, -151);
-  ctx.quadraticCurveTo(8, -151, 14, -142);
+  ctx.moveTo(14, -113);
+  ctx.bezierCurveTo(21, -84, 26, -56, 31 + stride * 3, -28);
   ctx.stroke();
 
-  // Raised arm holding brass storm lantern
-  const armAngle = -0.25 - reach * 0.42 + stride * 0.14;
+  // Belt, satchel, hip tuning fork, buttons, collar & face
+  fillRect(ctx, -19, -77, 39, 7, '#311d11');
+  fillRect(ctx, 4, -77.5, 8, 8, null, '#ebc060', 1.8);
+  fillRoundRect(ctx, -23, -72, 16, 19, 3, '#4e3019', '#9e7036', 1.1);
+  strokeLines(ctx, [[-9, -70, -13, -55], [-13, -55, -17, -44], [-13, -55, -9, -43]], '#f6d174', 2);
+  for (let i = 0; i < 3; i++) fillCircle(ctx, 8, -101 + i * 11, 2.2, '#f8d782');
+
+  fillPoly(ctx, [[-18, -112], [-12, -126], [15, -126], [19, -112]], '#8b5115');
+  fillRoundRect(ctx, -14, -121, 29, 10, 5, '#2d6f80');
+
+  ctx.fillStyle = linGrad(ctx, -8, -148, 16, -124, [[0, '#c8946e'], [0.55, '#efd0ae'], [1, '#ffe4c4']]);
+  ctx.beginPath();
+  ctx.moveTo(-8, -144);
+  ctx.quadraticCurveTo(10, -150, 14, -138);
+  ctx.lineTo(17.5, -133.5);
+  ctx.lineTo(14, -131);
+  ctx.quadraticCurveTo(13, -124, 5, -122);
+  ctx.quadraticCurveTo(-8, -123, -10, -134);
+  ctx.closePath();
+  ctx.fill();
+  fillCircle(ctx, 8, -131, 4, 'rgba(208,118,92,0.25)');
+  strokeLines(ctx, [[6.5, -140.5, 13, -140.2]], '#222029', 1.5);
+  fillEllipse(ctx, 10, -137, 2.2, 2.5, '#181c24');
+  fillCircle(ctx, 10.8, -137.8, 0.8, '#fff5db');
+  strokeLines(ctx, [[10.5, -127.5, 14, -127.6]], '#9e624c', 1.2);
+
+  // Windswept maritime hair
+  ctx.fillStyle = linGrad(ctx, -16, -154, 14, -124, [[0, '#111620'], [0.6, '#1f2838'], [1, '#394658']]);
+  ctx.beginPath();
+  ctx.moveTo(-12, -134);
+  ctx.bezierCurveTo(-18, -154, 2, -158, 14, -148);
+  ctx.quadraticCurveTo(18, -144, 14, -140);
+  ctx.quadraticCurveTo(5, -145, -1, -136);
+  ctx.quadraticCurveTo(-5, -124, -18, -122 + Math.sin(state.time * 4) * 1.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,224,152,0.65)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-2, -152);
+  ctx.quadraticCurveTo(9, -152, 14.5, -143);
+  ctx.stroke();
+
+  // Raised arm & glowing storm lantern
+  const arm = -0.25 - reach * 0.42 + stride * 0.14;
   ctx.save();
   ctx.translate(10, -104);
-  ctx.rotate(armAngle);
-  ctx.fillStyle = '#ca892c';
-  ctx.beginPath();
-  ctx.roundRect(-4, -5, 32, 11, 5);
-  ctx.fill();
-  ctx.fillStyle = '#2d231b';
-  ctx.beginPath();
-  ctx.arc(28, 1, 5.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  const swing = Math.sin(state.time * 3.4 + stride * 2) * 0.12 - armAngle * 0.6;
+  ctx.rotate(arm);
+  fillRoundRect(ctx, -4, -5.5, 32, 11.5, 5, linGrad(ctx, -4, -5, 28, 6, [[0, '#b57420'], [1, '#e8b24c']]));
+  fillCircle(ctx, 28, 1, 5.2, '#2a1e16');
   ctx.translate(29, 4);
-  ctx.rotate(swing);
-  const halo = ctx.createRadialGradient(0, 18, 2, 0, 18, 56);
-  halo.addColorStop(0, `rgba(255, 234, 168, ${0.88 * lanternGlow})`);
-  halo.addColorStop(0.35, `rgba(255, 178, 72, ${0.38 * lanternGlow})`);
-  halo.addColorStop(1, 'rgba(255, 150, 42, 0)');
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(0, 18, 56, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#c89a45';
+  ctx.rotate(Math.sin(state.time * 3.4 + stride * 2) * 0.12 - arm * 0.6);
+  drawRadialGlow(ctx, 0, 18, 2, 62, [[0, `rgba(255,244,192,${0.92 * glow})`], [0.32, `rgba(255,186,78,${0.42 * glow})`], [1, 'rgba(255,148,42,0)']]);
+  ctx.strokeStyle = '#d4a652';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(0, 4, 4, Math.PI, 0);
+  ctx.arc(0, 4, 4.2, Math.PI, 0);
   ctx.stroke();
-  ctx.fillStyle = '#5e431a';
-  ctx.fillRect(-8, 7, 16, 4);
-  ctx.fillStyle = '#fff2bc';
-  ctx.fillRect(-6, 11, 12, 14);
-  ctx.strokeStyle = '#755321';
-  ctx.lineWidth = 1.6;
-  ctx.strokeRect(-6, 11, 12, 14);
-  ctx.fillStyle = '#5e431a';
-  ctx.fillRect(-8, 25, 16, 4);
+  fillPoly(ctx, [[-9, 9], [0, 3], [9, 9]], '#5c3f16');
+  fillRect(ctx, -6.5, 9, 13, 15, '#fff6ca', '#755321', 1.6);
+  fillCircle(ctx, 0, 16, 3.2, '#ffffff');
+  strokeLines(ctx, [[0, 9, 0, 24]], '#755321', 1.4);
+  fillRect(ctx, -8.5, 24, 17, 4, '#5c3f16');
   ctx.restore();
+  ctx.restore();
+}
 
+function drawBoot(ctx, tx, ty, rot, legCol, bootCol, hasBuckle) {
+  ctx.save();
+  ctx.translate(tx, ty);
+  ctx.rotate(rot);
+  fillRoundRect(ctx, -6.5, 0, 13, 33, 4, legCol);
+  fillPoly(ctx, [[-7.5, 26], [14, 29], [16, 38], [-8.5, 38]], bootCol);
+  if (hasBuckle) fillRect(ctx, -4.5, 18, 7.5, 3, '#dfb155');
   ctx.restore();
 }
 
 export function drawOldHalvor(ctx, state) {
   if (state.room !== 'pier') return;
-  const x = 752;
-  const y = 496;
-  const breathe = Math.sin(state.time * 1.7) * 1.5;
   const talking = state.halvorTalkTimer > 0;
-  const talkNod = talking ? Math.sin(state.time * 9.5) * 2.5 : 0;
-  const pipeWave = talking ? Math.sin(state.time * 5.2) * 0.22 : Math.sin(state.time * 1.4) * 0.04;
-  const fireGlow = 0.85 + Math.sin(state.time * 7.8) * 0.14;
+  const fire = 0.88 + Math.sin(state.time * 7.8) * 0.12;
 
   ctx.save();
-  ctx.translate(x, y);
+  ctx.translate(750, 464);
   ctx.scale(1.06, 1.06);
+  fillEllipse(ctx, 0, 4, 52, 12, 'rgba(4,9,15,0.66)');
 
-  // Ground contact shadow
-  ctx.fillStyle = 'rgba(4, 9, 15, 0.64)';
-  ctx.beginPath();
-  ctx.ellipse(0, 4, 52, 13, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Weathered oak dock barrel Halvor sits upon
-  const barrelGrad = ctx.createLinearGradient(-34, -56, 34, 0);
-  barrelGrad.addColorStop(0, '#2c211a');
-  barrelGrad.addColorStop(0.6, '#4b3626');
-  barrelGrad.addColorStop(1, '#845934');
-  ctx.fillStyle = barrelGrad;
+  // Oak barrel, oilskin trousers & sea boots
+  ctx.fillStyle = linGrad(ctx, -32, -54, 34, 0, [[0, '#241a14'], [0.55, '#4b3524'], [0.88, '#8d5e34'], [1, '#bc8144']]);
   ctx.beginPath();
   ctx.moveTo(-26, -54);
   ctx.quadraticCurveTo(-32, -26, -24, 0);
@@ -284,238 +187,138 @@ export function drawOldHalvor(ctx, state) {
   ctx.quadraticCurveTo(32, -26, 26, -54);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = '#1f2329';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(-28, -42);
-  ctx.lineTo(28, -42);
-  ctx.moveTo(-28, -14);
-  ctx.lineTo(28, -14);
-  ctx.stroke();
+  strokeLines(ctx, [[-28, -42, 28, -42], [-28, -14, 28, -14]], '#1b2026', 3.2);
+  fillRoundRect(ctx, -34, -52, 22, 42, 6, '#1a2430');
+  fillRoundRect(ctx, -12, -48, 22, 40, 6, '#1a2430');
+  fillRoundRect(ctx, -42, -16, 26, 16, 5, '#0e141c');
+  fillRoundRect(ctx, -18, -13, 27, 14, 5, '#0e141c');
 
-  // Seated oilskin trousers & tall fisherman boots
-  ctx.fillStyle = '#1c2632';
-  ctx.beginPath();
-  ctx.roundRect(-34, -52, 22, 42, 6);
-  ctx.roundRect(-12, -48, 22, 40, 6);
-  ctx.fill();
-  ctx.fillStyle = '#11171f';
-  ctx.beginPath();
-  ctx.roundRect(-42, -16, 26, 16, 5);
-  ctx.roundRect(-18, -13, 27, 14, 5);
-  ctx.fill();
-
-  // Broad hunched shoulders in cable-knit fisherman sweater & salt-worn vest
-  ctx.translate(0, -breathe);
-  const torsoGrad = ctx.createLinearGradient(-30, -118, 36, -46);
-  torsoGrad.addColorStop(0, '#273542');
-  torsoGrad.addColorStop(0.55, '#3b5060');
-  torsoGrad.addColorStop(1, '#967046');
-  ctx.fillStyle = torsoGrad;
+  // Ribbed seafarer's gansey & warm brazier rim light
+  ctx.translate(0, -Math.sin(state.time * 1.7) * 1.3);
+  ctx.fillStyle = linGrad(ctx, -32, -118, 36, -46, [[0, '#22303c'], [0.55, '#3b5162'], [0.85, '#86623d'], [1, '#cf9450']]);
   ctx.beginPath();
   ctx.moveTo(-24, -112);
   ctx.quadraticCurveTo(6, -124, 28, -104);
-  ctx.quadraticCurveTo(34, -74, 24, -46);
+  ctx.quadraticCurveTo(35, -74, 24, -46);
   ctx.lineTo(-28, -48);
   ctx.quadraticCurveTo(-36, -80, -24, -112);
   ctx.closePath();
   ctx.fill();
-
-  // Subtle ribbed wool vest seams & brass coat clasp
-  ctx.strokeStyle = 'rgba(18, 26, 34, 0.38)';
-  ctx.lineWidth = 1.6;
-  for (let rx = -18; rx <= 14; rx += 8) {
-    ctx.beginPath();
-    ctx.moveTo(rx, -104);
-    ctx.lineTo(rx - 2, -52);
-    ctx.stroke();
-  }
-  ctx.fillStyle = '#cfc7b6';
-  ctx.beginPath();
-  ctx.ellipse(-4, -112, 16, 9, -0.1, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Warm brazier firelight rim along Halvor's back
-  ctx.strokeStyle = `rgba(255, 190, 96, ${0.78 * fireGlow})`;
+  strokeLines(ctx, [-18, -11, -4, 3, 10].map((rx) => [rx, -104, rx - 2, -52]), 'rgba(15,22,30,0.36)', 1.5);
+  fillEllipse(ctx, -4, -112, 16, 8.5, '#d4cbb8', null, 1, -0.1);
+  ctx.strokeStyle = `rgba(255,198,102,${0.86 * fire})`;
   ctx.lineWidth = 2.6;
   ctx.beginPath();
   ctx.moveTo(14, -116);
-  ctx.quadraticCurveTo(30, -96, 26, -54);
+  ctx.quadraticCurveTo(31, -94, 26, -52);
   ctx.stroke();
 
-  // Head & sculpted silver-white beard (facing left toward Maren)
+  // Head, silver beard & peaked mariner's cap
   ctx.save();
-  ctx.translate(-8, -128 + talkNod * 0.4);
-  ctx.fillStyle = '#dcb089';
+  ctx.translate(-8, -128 + (talking ? Math.sin(state.time * 9.5) * 0.9 : 0));
+  fillEllipse(ctx, 0, 0, 14, 15.5, linGrad(ctx, -14, -12, 14, 12, [[0, '#e3b68d'], [0.65, '#c7926b'], [1, '#f0ba78']]));
+  fillPoly(ctx, [[-12, -4], [-17, 1], [-12, 3]], '#d49d74');
+  ctx.fillStyle = linGrad(ctx, -16, -2, 16, 28, [[0, '#f4f0e6'], [0.65, '#b8bec5'], [1, '#77828d']]);
   ctx.beginPath();
-  ctx.ellipse(0, 0, 14, 16, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  const beardGrad = ctx.createLinearGradient(-16, -2, 16, 26);
-  beardGrad.addColorStop(0, '#f0ece2');
-  beardGrad.addColorStop(0.7, '#b5bbc2');
-  beardGrad.addColorStop(1, '#7c8691');
-  ctx.fillStyle = beardGrad;
-  ctx.beginPath();
-  ctx.moveTo(-14, 0);
-  ctx.quadraticCurveTo(-18, 22, -4, 30 + (talking ? 2 : 0));
-  ctx.quadraticCurveTo(10, 26, 13, 6);
+  ctx.moveTo(-14, 1);
+  ctx.bezierCurveTo(-18, 18, -12, 28, -3, 31 + (talking ? 2 : 0));
+  ctx.bezierCurveTo(8, 28, 14, 16, 13, 5);
   ctx.closePath();
   ctx.fill();
-
-  ctx.fillStyle = '#ece7dc';
-  ctx.fillRect(-13, -7, 12, 3.2);
-  ctx.fillStyle = '#182028';
+  fillRoundRect(ctx, -14, -8.5, 12, 3.6, 1.5, '#f0ece0');
+  fillCircle(ctx, -8.5, -2.5, 2.2, '#151d26');
+  fillCircle(ctx, -9.2, -3.2, 0.7, '#ffeec8');
+  ctx.fillStyle = '#18222e';
   ctx.beginPath();
-  ctx.arc(-8, -2.5, 2, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Peaked oilskin mariner's cap
-  ctx.fillStyle = '#1a2430';
-  ctx.beginPath();
-  ctx.ellipse(2, -13, 18, 9, -0.14, Math.PI, Math.PI * 2);
-  ctx.lineTo(20, -10);
-  ctx.lineTo(-19, -9);
+  ctx.ellipse(2, -13, 18.5, 9.5, -0.14, Math.PI, Math.PI * 2);
+  ctx.lineTo(20, -9);
+  ctx.lineTo(-19, -8);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#111820';
-  ctx.beginPath();
-  ctx.moveTo(-12, -11);
-  ctx.lineTo(-28, -7);
-  ctx.lineTo(-10, -5);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 202, 118, 0.58)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(4, -21);
-  ctx.quadraticCurveTo(16, -20, 19, -11);
-  ctx.stroke();
+  fillPoly(ctx, [[-12, -11], [-29, -6.5], [-10, -4.5]], '#0f161f');
+  strokeLines(ctx, [[-15, -10.5, 18, -11.5]], '#c89b49', 1.4);
   ctx.restore();
 
-  // Gesture arm & glowing clay pipe
+  // Gesturing forearm & glowing clay pipe
   ctx.save();
   ctx.translate(-16, -92);
-  ctx.rotate(pipeWave);
-  ctx.fillStyle = '#334654';
-  ctx.beginPath();
-  ctx.roundRect(-30, -5, 32, 12, 5);
-  ctx.fill();
-  ctx.fillStyle = '#d3a47d';
-  ctx.beginPath();
-  ctx.arc(-30, 1, 5.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#d0c0a8';
+  ctx.rotate(talking ? Math.sin(state.time * 5.2) * 0.2 : Math.sin(state.time * 1.4) * 0.04);
+  fillRoundRect(ctx, -30, -5.5, 32, 12.5, 5, '#314554');
+  fillCircle(ctx, -30, 1, 5.5, '#d4a37a');
+  ctx.strokeStyle = '#dfd1bc';
   ctx.lineWidth = 2.4;
   ctx.beginPath();
   ctx.moveTo(-30, 0);
   ctx.quadraticCurveTo(-44, 2, -48, -6);
   ctx.stroke();
-  ctx.fillStyle = '#e8d9c0';
-  ctx.fillRect(-52, -12, 7, 9);
-  ctx.fillStyle = `rgba(255, 140, 48, ${0.92 * fireGlow})`;
-  ctx.beginPath();
-  ctx.arc(-48.5, -12, 3.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  for (let i = 0; i < 3; i++) {
-    const phase = (state.time * 0.55 + i * 0.33) % 1;
-    const sx = -49 - phase * 14 + Math.sin(phase * 6 + i) * 4;
-    const sy = -16 - phase * 36;
-    ctx.fillStyle = `rgba(205, 222, 232, ${(1 - phase) * 0.30})`;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 3 + phase * 6, 0, Math.PI * 2);
-    ctx.fill();
+  fillRect(ctx, -52, -13, 7, 10, '#ede0c8');
+  drawRadialGlow(ctx, -48.5, -12, 1, 14, [[0, `rgba(255,168,68,${0.95 * fire})`], [1, 'rgba(255,120,32,0)']]);
+  for (let i = 0; i < 4; i++) {
+    const ph = (state.time * 0.52 + i * 0.25) % 1;
+    fillCircle(ctx, -49 - ph * 16 + Math.sin(ph * 6.5 + i) * 4.5, -16 - ph * 40, 2.5 + ph * 6.5, `rgba(210,228,236,${(1 - ph) * 0.34})`);
   }
   ctx.restore();
-
   ctx.restore();
 }
 
-export function drawPortraitMedallion(ctx, speaker, cx, cy, radius, time) {
+export function drawPortraitMedallion(ctx, speaker, cx, cy, r, time) {
   ctx.save();
   ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.clip();
 
-  const bg = ctx.createRadialGradient(cx + 8, cy - 8, 4, cx, cy, radius);
-  if (speaker === 'halvor') {
-    bg.addColorStop(0, '#623f20');
-    bg.addColorStop(1, '#15202b');
-  } else {
-    bg.addColorStop(0, '#3a5d70');
-    bg.addColorStop(1, '#101b26');
-  }
-  ctx.fillStyle = bg;
-  ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+  const bg = ctx.createRadialGradient(cx + 10, cy - 8, 4, cx, cy, r * 1.1);
+  const stops = speaker === 'halvor' ? ['#805024', '#2b3944', '#0f1822'] : ['#467486', '#1e3646', '#0b1520'];
+  bg.addColorStop(0, stops[0]);
+  bg.addColorStop(0.55, stops[1]);
+  bg.addColorStop(1, stops[2]);
+  fillRect(ctx, cx - r, cy - r, r * 2, r * 2, bg);
 
   if (speaker === 'halvor') {
-    ctx.fillStyle = '#324554';
+    fillEllipse(ctx, cx, cy + r * 0.94, r * 0.82, r * 0.58, '#2d4150');
+    fillEllipse(ctx, cx, cy + r * 0.44, r * 0.34, r * 0.14, '#d4cab6');
+    fillEllipse(ctx, cx, cy - 2, r * 0.34, r * 0.41, linGrad(ctx, cx - 14, cy - 12, cx + 14, cy + 12, [[0, '#c6936c'], [0.65, '#e5b991'], [1, '#f7cd94']]));
+    ctx.fillStyle = linGrad(ctx, cx - 14, cy, cx + 14, cy + 24, [[0, '#f3efe5'], [1, '#9ca6b0']]);
     ctx.beginPath();
-    ctx.ellipse(cx, cy + radius * 0.92, radius * 0.78, radius * 0.55, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#dcb089';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy - 1, radius * 0.34, radius * 0.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#eae6dc';
-    ctx.beginPath();
-    ctx.moveTo(cx - radius * 0.36, cy + 1);
-    ctx.quadraticCurveTo(cx, cy + radius * 0.74, cx + radius * 0.36, cy + 1);
+    ctx.moveTo(cx - r * 0.38, cy + 1);
+    ctx.quadraticCurveTo(cx, cy + r * 0.78, cx + r * 0.38, cy + 1);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#182330';
+    ctx.fillStyle = '#17222e';
     ctx.beginPath();
-    ctx.ellipse(cx, cy - radius * 0.35, radius * 0.45, radius * 0.24, -0.06, Math.PI, Math.PI * 2);
+    ctx.ellipse(cx, cy - r * 0.34, r * 0.47, r * 0.25, -0.05, Math.PI, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#0e151e';
-    ctx.fillRect(cx - radius * 0.52, cy - radius * 0.38, radius * 0.98, 6);
-    ctx.fillStyle = '#182028';
-    ctx.beginPath();
-    ctx.arc(cx - 6, cy - 5, 2, 0, Math.PI * 2);
-    ctx.arc(cx + 6, cy - 5, 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = `rgba(255, 160, 62, ${0.7 + Math.sin(time * 6) * 0.25})`;
-    ctx.beginPath();
-    ctx.arc(cx + 15, cy + 12, 3, 0, Math.PI * 2);
-    ctx.fill();
+    fillRect(ctx, cx - r * 0.52, cy - r * 0.38, r, 6, '#0e151e');
+    fillRect(ctx, cx - r * 0.42, cy - r * 0.41, r * 0.84, 2, '#d4a34f');
+    fillRect(ctx, cx - 11, cy - 10, 8, 2.6, '#eee8dc');
+    fillRect(ctx, cx + 3, cy - 10, 8, 2.6, '#eee8dc');
+    for (const dx of [-6.5, 6.5]) { fillCircle(ctx, cx + dx, cy - 5, 2.1, '#141c24'); fillCircle(ctx, cx + dx + 0.7, cy - 5.7, 0.7, '#fff3d4'); }
+    strokeLines(ctx, [[cx + 5, cy + 8, cx + 16, cy + 13]], '#dfd0b8', 2);
+    fillCircle(ctx, cx + 17, cy + 12, 3.2, `rgba(255,168,62,${0.76 + Math.sin(time * 6) * 0.22})`);
   } else {
-    ctx.fillStyle = '#cb892a';
+    fillEllipse(ctx, cx, cy + r * 0.94, r * 0.78, r * 0.56, linGrad(ctx, cx - 24, cy + 12, cx + 24, cy + 36, [[0, '#965a18'], [0.65, '#d99630'], [1, '#f4c668']]));
+    fillRoundRect(ctx, cx - r * 0.46, cy + r * 0.25, r * 0.92, r * 0.26, 7, '#2d6f80');
+    strokeLines(ctx, [[cx - r * 0.36, cy + r * 0.38, cx + r * 0.36, cy + r * 0.38]], '#8ad3d8', 1.2);
+    fillEllipse(ctx, cx, cy - 2, r * 0.32, r * 0.39, linGrad(ctx, cx - 12, cy - 14, cx + 12, cy + 10, [[0, '#d29e78'], [0.6, '#f2d2b0'], [1, '#ffe8cb']]));
+    ctx.fillStyle = '#181e2b';
     ctx.beginPath();
-    ctx.ellipse(cx, cy + radius * 0.92, radius * 0.75, radius * 0.52, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#2d6a7b';
-    ctx.beginPath();
-    ctx.roundRect(cx - radius * 0.44, cy + radius * 0.26, radius * 0.88, radius * 0.24, 6);
-    ctx.fill();
-    ctx.fillStyle = '#ecc6a0';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy - 2, radius * 0.32, radius * 0.38, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#1c202c';
-    ctx.beginPath();
-    ctx.moveTo(cx - radius * 0.42, cy + 12);
-    ctx.quadraticCurveTo(cx - radius * 0.46, cy - radius * 0.56, cx, cy - radius * 0.5);
-    ctx.quadraticCurveTo(cx + radius * 0.48, cy - radius * 0.48, cx + radius * 0.38, cy + 10);
-    ctx.quadraticCurveTo(cx + radius * 0.24, cy - radius * 0.24, cx - radius * 0.16, cy - radius * 0.24);
+    ctx.moveTo(cx - r * 0.44, cy + 13);
+    ctx.quadraticCurveTo(cx - r * 0.48, cy - r * 0.58, cx, cy - r * 0.52);
+    ctx.quadraticCurveTo(cx + r * 0.49, cy - r * 0.48, cx + r * 0.40, cy + 11);
+    ctx.quadraticCurveTo(cx + r * 0.24, cy - r * 0.22, cx - r * 0.14, cy - r * 0.22);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#1a202c';
+    strokeLines(ctx, [[cx - 10, cy - 8, cx - 3.5, cy - 8.5], [cx + 3.5, cy - 8.5, cx + 10, cy - 8]], '#20222e', 1.4);
+    for (const dx of [-6.5, 6.5]) { fillCircle(ctx, cx + dx, cy - 3.5, 2.2, '#18202c'); fillCircle(ctx, cx + dx + 0.7, cy - 4.2, 0.8, '#fff5db'); }
+    ctx.strokeStyle = '#a4654f';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(cx - 6, cy - 3, 2, 0, Math.PI * 2);
-    ctx.arc(cx + 6, cy - 3, 2, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(cx - 3.5, cy + 5);
+    ctx.quadraticCurveTo(cx, cy + 7.2, cx + 4, cy + 5);
+    ctx.stroke();
   }
   ctx.restore();
 
-  ctx.strokeStyle = '#d4a34f';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = '#5e4318';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius - 3, 0, Math.PI * 2);
-  ctx.stroke();
+  fillCircle(ctx, cx, cy, r, null, linGrad(ctx, cx - r, cy - r, cx + r, cy + r, [[0, '#ffe89c'], [0.5, '#b68636'], [1, '#f4ca6c']]), 3.2);
+  fillCircle(ctx, cx, cy, r - 3, null, '#473010', 1.2);
 }

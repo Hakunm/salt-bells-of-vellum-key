@@ -1,6 +1,5 @@
-// Procedural Web Audio soundscape for Vellum Key: bronze salt-bell harmonics,
-// harbor rain & surf bed, wooden footsteps, brass tumblers, kettle hiss, and
-// lighthouse ignition chord. Safely unlocks only after user gesture.
+// Procedural Web Audio soundscape: inharmonic bronze salt-bell partials,
+// storm surf bed, footsteps, brass tumblers, steam reveal, and beacon climax.
 
 export class HarborAudio {
   constructor() {
@@ -16,16 +15,14 @@ export class HarborAudio {
     if (this.muted) return;
     try {
       if (!this.ctx) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        this.ctx = new AudioCtx();
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        this.ctx = new Ctx();
         this.master = this.ctx.createGain();
         this.master.gain.value = 0.34;
         this.master.connect(this.ctx.destination);
       }
-      if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
-      }
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
       if (!this.started) {
         this.started = true;
         this._startAmbience();
@@ -46,26 +43,24 @@ export class HarborAudio {
   setRoomTone(roomId) {
     if (!this.ambientFilter || !this.ambientGain || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const freqMap = { pier: 680, parlor: 260, belfry: 920, vault: 340 };
-    const gainMap = { pier: 0.14, parlor: 0.06, belfry: 0.16, vault: 0.10 };
-    this.ambientFilter.frequency.setTargetAtTime(freqMap[roomId] ?? 500, now, 0.35);
-    this.ambientGain.gain.setTargetAtTime(gainMap[roomId] ?? 0.1, now, 0.35);
+    const freq = { pier: 680, parlor: 260, belfry: 920, vault: 340 }[roomId] ?? 500;
+    const vol = { pier: 0.14, parlor: 0.06, belfry: 0.16, vault: 0.10 }[roomId] ?? 0.1;
+    this.ambientFilter.frequency.setTargetAtTime(freq, now, 0.35);
+    this.ambientGain.gain.setTargetAtTime(vol, now, 0.35);
   }
 
   _startAmbience() {
     if (!this.ctx || !this.master) return;
-    const sampleRate = this.ctx.sampleRate;
-    const length = sampleRate * 3;
-    const buffer = this.ctx.createBuffer(1, length, sampleRate);
-    const data = buffer.getChannelData(0);
+    const sr = this.ctx.sampleRate;
+    const buf = this.ctx.createBuffer(1, sr * 3, sr);
+    const data = buf.getChannelData(0);
     let last = 0;
-    for (let i = 0; i < length; i++) {
-      const white = Math.random() * 2 - 1;
-      last = (last + 0.03 * white) / 1.03;
+    for (let i = 0; i < data.length; i++) {
+      last = (last + 0.03 * (Math.random() * 2 - 1)) / 1.03;
       data[i] = last * 2.2;
     }
     const noise = this.ctx.createBufferSource();
-    noise.buffer = buffer;
+    noise.buffer = buf;
     noise.loop = true;
 
     const filter = this.ctx.createBiquadFilter();
@@ -75,7 +70,6 @@ export class HarborAudio {
 
     const gain = this.ctx.createGain();
     gain.gain.value = 0.12;
-
     noise.connect(filter);
     filter.connect(gain);
     gain.connect(this.master);
@@ -84,122 +78,48 @@ export class HarborAudio {
     this.ambientGain = gain;
   }
 
-  playStep(surface = 'stone') {
+  _tone(type, f0, f1, dur, amp, delay = 0) {
     if (this.muted || !this.ctx || !this.master) return;
-    const now = this.ctx.currentTime;
+    const t = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    const base = surface === 'wood' ? 115 : surface === 'water' ? 180 : 145;
-    osc.frequency.setValueAtTime(base + Math.random() * 22, now);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 0.065);
-    gain.gain.setValueAtTime(0.08, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, t);
+    if (f1 && f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    gain.gain.setValueAtTime(amp, t);
+    gain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
     osc.connect(gain);
     gain.connect(this.master);
-    osc.start(now);
-    osc.stop(now + 0.075);
+    osc.start(t);
+    osc.stop(t + dur + 0.04);
+  }
+
+  playStep(surface = 'stone') {
+    const base = surface === 'wood' ? 115 : surface === 'water' ? 180 : 145;
+    this._tone('triangle', base + Math.random() * 22, 48, 0.068, 0.08);
   }
 
   playClick(pitch = 520) {
-    if (this.muted || !this.ctx || !this.master) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(pitch, now);
-    osc.frequency.exponentialRampToValueAtTime(pitch * 0.62, now + 0.06);
-    gain.gain.setValueAtTime(0.11, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
-    osc.connect(gain);
-    gain.connect(this.master);
-    osc.start(now);
-    osc.stop(now + 0.07);
+    this._tone('sine', pitch, pitch * 0.62, 0.062, 0.11);
   }
 
   playBell(noteName = 'ebb') {
-    if (this.muted || !this.ctx || !this.master) return;
-    const now = this.ctx.currentTime;
-    const rootMap = { ebb: 261.63, slack: 349.23, flood: 440.0, pier: 196.0 };
-    const root = rootMap[noteName] ?? 261.63;
-    // Bronze bell inharmonic partials (hum, prime, minor third, fifth, nominal)
-    const partials = [
-      { mult: 0.5, amp: 0.20, decay: 2.3 },
-      { mult: 1.0, amp: 0.34, decay: 1.9 },
-      { mult: 1.183, amp: 0.18, decay: 1.3 },
-      { mult: 1.506, amp: 0.14, decay: 1.1 },
-      { mult: 2.0, amp: 0.16, decay: 0.9 },
-      { mult: 2.756, amp: 0.07, decay: 0.55 },
-    ];
-    for (const p of partials) {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(root * p.mult, now);
-      gain.gain.setValueAtTime(p.amp * 0.45, now);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + p.decay);
-      osc.connect(gain);
-      gain.connect(this.master);
-      osc.start(now);
-      osc.stop(now + p.decay + 0.05);
-    }
+    const root = { ebb: 261.63, slack: 349.23, flood: 440.0, pier: 196.0 }[noteName] ?? 261.63;
+    const partials = [[0.5, 0.20, 2.3], [1.0, 0.34, 1.9], [1.183, 0.18, 1.3], [1.506, 0.14, 1.1], [2.0, 0.16, 0.9], [2.756, 0.07, 0.55]];
+    for (const [m, a, d] of partials) this._tone('sine', root * m, root * m, d, a * 0.45);
   }
 
   playBrassTumbler() {
-    if (this.muted || !this.ctx || !this.master) return;
-    const now = this.ctx.currentTime;
-    for (let i = 0; i < 2; i++) {
-      const t = now + i * 0.055;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(240 + i * 130, t);
-      osc.frequency.exponentialRampToValueAtTime(95, t + 0.05);
-      gain.gain.setValueAtTime(0.09, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
-      osc.connect(gain);
-      gain.connect(this.master);
-      osc.start(t);
-      osc.stop(t + 0.06);
-    }
+    this._tone('sawtooth', 240, 95, 0.052, 0.09, 0);
+    this._tone('sawtooth', 370, 95, 0.052, 0.09, 0.055);
   }
 
   playSteamReveal() {
-    if (this.muted || !this.ctx || !this.master) return;
-    const now = this.ctx.currentTime;
-    const freqs = [392, 493.88, 587.33];
-    freqs.forEach((f, idx) => {
-      const t = now + idx * 0.09;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(f, t);
-      gain.gain.setValueAtTime(0.12, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
-      osc.connect(gain);
-      gain.connect(this.master);
-      osc.start(t);
-      osc.stop(t + 0.48);
-    });
+    [392, 493.88, 587.33].forEach((f, i) => this._tone('triangle', f, f, 0.45, 0.12, i * 0.09));
   }
 
   playUnlockChord() {
-    if (this.muted || !this.ctx || !this.master) return;
-    const now = this.ctx.currentTime;
-    const notes = [261.63, 329.63, 392.0, 523.25];
-    notes.forEach((f, idx) => {
-      const t = now + idx * 0.08;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(f, t);
-      gain.gain.setValueAtTime(0.14, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
-      osc.connect(gain);
-      gain.connect(this.master);
-      osc.start(t);
-      osc.stop(t + 0.95);
-    });
+    [261.63, 329.63, 392.0, 523.25].forEach((f, i) => this._tone('triangle', f, f, 0.9, 0.14, i * 0.08));
   }
 
   playBeaconClimax() {

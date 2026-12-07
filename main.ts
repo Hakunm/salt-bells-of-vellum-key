@@ -1,7 +1,7 @@
-// The Salt Bells of Vellum Key — make.fun entry packager (Node 22, standard library only).
-// Copies the static offline browser game under game/ and its four real browser renders under
-// screenshots/ into /output (or MAKEFUN_OUTPUT_DIR locally), then writes /output/dossier.json
-// using the kit's unchanged vendor/makefun-game.ts builder.
+// The Salt Bells of Vellum Key (v2) — make.fun entry packager (Node 22, stdlib only).
+// Copies the static zero-network browser mystery under game/ and its four real browser
+// renders under screenshots/ into /output (or MAKEFUN_OUTPUT_DIR locally), then writes
+// deterministic /output/dossier.json via the kit's unchanged vendor/makefun-game.ts.
 //
 // Play locally:
 //   node serve.ts  -> open http://localhost:8080

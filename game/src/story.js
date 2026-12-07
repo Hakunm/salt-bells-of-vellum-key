@@ -1,5 +1,5 @@
-// Story-driven dialogue, Old Halvor's persistent memory engine, hotspot
-// inspections with revisit variations, logical item combinations, and hints.
+// Story-driven dialogue engine, Old Halvor's persistent memory tree, hotspot
+// inspections with revisit variations, logical item crafting, and smart hints.
 
 import {
   ITEM_CATALOG,
@@ -8,81 +8,32 @@ import {
   bumpInspectCount,
   removeInventoryItem,
   showDialogue,
+  spawnSparks,
 } from './state.js';
 import { openPuzzle } from './puzzles.js';
 import { beginRoomTransition, triggerReachGesture } from './walker.js';
 
+const maren = (s, text) => showDialogue(s, 'maren', text);
+const halvor = (s, text, choices = null) => showDialogue(s, 'halvor', text, choices);
+
 export function buildHalvorTopics(state) {
   const m = state.npcMemory;
   const f = state.flags;
-  const choices = [];
+  const out = [];
+  if (f.beaconLit) out.push({ id: 'celebrate_beacon', label: 'The beacon turns again, Halvor.', asked: false });
+  if (f.pierBellRepaired && !m.mentionedPierBell) out.push({ id: 'react_pier_bell', label: 'Hear the mooring bell ring?', asked: false });
+  if (f.noteSteamed && !m.mentionedSteamedNote) out.push({ id: 'react_stanza', label: 'I steamed the bell stanza!', asked: false });
+  if (m.sawMural && !m.mentionedMural) out.push({ id: 'react_mural', label: "I saw Elspeth's vault mural.", asked: false });
+  if (f.vaultUnlocked && !m.mentionedVaultOpen && !f.beaconLit) out.push({ id: 'react_vault', label: 'The parlor hatch is open.', asked: false });
+  if (f.crateOpened && !m.mentionedCrate && !f.beaconLit) out.push({ id: 'react_crate', label: 'Found the collar & clapper.', asked: false });
 
-  if (f.beaconLit) {
-    choices.push({
-      id: 'celebrate_beacon',
-      label: 'The harbor beam is turning again, Halvor.',
-      asked: false,
-    });
-  }
-
-  if (f.pierBellRepaired && !m.mentionedPierBell) {
-    choices.push({
-      id: 'react_pier_bell',
-      label: 'Did you hear the mooring bell ring just now?',
-      asked: false,
-    });
-  }
-
-  if (f.noteSteamed && !m.mentionedSteamedNote) {
-    choices.push({
-      id: 'react_stanza',
-      label: 'I steamed the brine-ink stanza off Elspeth\'s dispatch.',
-      asked: false,
-    });
-  }
-
-  if (m.sawMural && !m.mentionedMural) {
-    choices.push({
-      id: 'react_mural',
-      label: 'I saw the barnacle mural down in the Tide Vault.',
-      asked: false,
-    });
-  }
-
-  if (f.vaultUnlocked && !m.mentionedVaultOpen && !f.beaconLit) {
-    choices.push({
-      id: 'react_vault',
-      label: 'The parlor cellar hatch is open.',
-      asked: false,
-    });
-  }
-
-  choices.push({
-    id: 'silent_bells',
-    label: m.askedSilentBells ? 'Tell me again why the three salt bells went quiet.' : 'Why have the salt bells been silent twenty winters?',
-    asked: m.askedSilentBells,
-  });
-
+  out.push({ id: 'silent_bells', label: m.askedSilentBells ? 'About the silent salt bells...' : 'Why did the salt bells stop?', asked: m.askedSilentBells });
   if (m.sawLedger || !f.vaultUnlocked) {
-    choices.push({
-      id: 'cellar_dial',
-      label: m.sawLedger
-        ? 'The pier tide ledger mentions Moon, Trident, and Compass...'
-        : 'What\'s locked beneath the parlor floor?',
-      asked: m.askedCellar,
-    });
+    out.push({ id: 'cellar_dial', label: m.sawLedger ? 'About Moon, Trident & Compass...' : "What's under the parlor floor?", asked: m.askedCellar });
   }
-
-  if (m.sawSpyglass) {
-    choices.push({
-      id: 'spyglass_wreck',
-      label: 'There\'s still a pale lantern blinking on Hesper Shoal.',
-      asked: m.askedHesper,
-    });
-  }
-
-  choices.push({ id: 'leave', label: 'I\'ll let you warm your hands, Halvor.', asked: false });
-  return choices.slice(0, 4);
+  if (m.sawSpyglass) out.push({ id: 'spyglass_wreck', label: 'That ghost-lamp on Hesper Shoal...', asked: m.askedHesper });
+  out.push({ id: 'leave', label: 'Keep the brazier lit, Halvor.', asked: false });
+  return out.slice(0, 3);
 }
 
 export function openHalvorDialogue(state, audio) {
@@ -90,145 +41,53 @@ export function openHalvorDialogue(state, audio) {
   const f = state.flags;
   if (audio) audio.playClick(420);
 
-  let greeting;
+  let line;
   if (f.beaconLit) {
-    const extras = [];
-    if (f.pierBellRepaired) extras.push('the pier bell answering from the pilings');
-    if (m.sawMural) extras.push('Elspeth\'s mural remembered below');
-    const coda = extras.length > 0 ? ` With ${extras.join(' and ')}, Vellum Key has its voice back.` : '';
-    greeting = `Twenty years of dark water, Maren, and you lit the shoal in a single watch.${coda}`;
+    const deeds = [];
+    if (f.pierBellRepaired) deeds.push('the mooring bell answering off the pilings');
+    if (m.sawMural) deeds.push("Elspeth's carved vow remembered below");
+    line = `Twenty winters of dark water, Maren, and you lit the shoal in a single watch.${deeds.length ? ` With ${deeds.join(' and ')}, Vellum Key has its voice back.` : ''}`;
   } else if (f.pierBellRepaired && !m.mentionedPierBell) {
-    greeting =
-      'By the kelp, Maren—you woke the mooring bell! Nearly bit my pipe stem clean in half hearing bronze off those pilings again.';
+    line = 'By the kelp, Maren—you woke the mooring bell! Nearly bit my pipe stem in half hearing true bronze off those pilings again.';
   } else if (m.sawMural && !m.mentionedMural) {
-    greeting =
-      'Your boots are dripping vault-brine, girl. That look in your eyes says you read what your sister carved behind the cistern arch.';
+    line = 'Your boots are dripping vault-brine, girl. That quiet look says you read what your sister carved behind the cistern arch.';
   } else if (f.vaultUnlocked && !m.mentionedVaultOpen) {
-    greeting =
-      'Heard the parlor cellar bolts groan all the way out here on the stone. Mind the brass sluice wheel down there—the bay owns that room at flood.';
+    line = 'Heard the parlor cellar bolts groan clear out onto the quay. Mind the brass sluice wheel below—the bay owns that room at flood.';
   } else if (f.noteSteamed && !m.mentionedSteamedNote) {
-    greeting =
-      'Smell hot tallow on your coat cuffs. You held that dispatch over the parlor kettle, didn\'t you? Sharp as Elspeth ever was.';
+    line = "Smell warm tallow on your coat cuffs. You held that dispatch over the parlor kettle, didn't you? Sharp as Elspeth ever was.";
   } else if (!m.metHalvor) {
-    greeting =
-      'Twenty winters since the salt bells rang, Maren. Mind the tide ledger before the water takes the pier—and warm that council note indoors if it\'s wax-sealed.';
+    line = "Twenty winters since the salt bells rang, Maren. Mind the tide ledger before the swells take the pier—and warm that council note indoors if it's wax-sealed.";
   } else if (m.sawLedger && !m.askedCellar) {
-    greeting =
-      'Saw you squinting at the chained tide ledger. Every keeper memorised that verse before they ever touched the cellar dial.';
+    line = 'Saw you squinting over the chained tide ledger. Every keeper memorised that rhyme before they ever touched the cellar dial.';
   } else {
-    greeting =
-      'Storm\'s leaning hard against Hesper Shoal, Maren. Whatever you\'re coaxing out of the bellhouse, don\'t wait for high water.';
+    line = "Storm's leaning hard against Hesper Shoal, Maren. Whatever you're coaxing out of the bellhouse, don't wait for high water.";
   }
   m.metHalvor = true;
-
-  showDialogue(state, 'halvor', greeting, buildHalvorTopics(state));
+  halvor(state, line, buildHalvorTopics(state));
 }
 
+const HALVOR_TOPICS = {
+  react_pier_bell: ['mentionedPierBell', 'Felt that toll right in my ribs! Twenty years ago Elspeth wired the three belfry Salt Bells to a brass chime-box—strike the right stanza up there and the cellar key drops into your palm.', ['halvor_bell_memory', "Halvor's Memory of the Mooring Bell", "Ringing the repaired pier bell stirred Old Halvor's memory: the belfry Salt Bells spring a hidden latch in the Hesper cadence."]],
+  react_stanza: ['mentionedSteamedNote', "Ebb, Flood, Slack, then Ebb again... aye, that's the harbor truce cadence! Take your tuning fork up the spiral stairs—those bronze bells have waited twenty years."],
+  react_crate: ['mentionedCrate', 'Thought that rusted salvage crate was glued shut by twenty winters of salt! That brass collar seats the Fresnel crystal—and the clapper belongs back in our mooring bell.'],
+  react_vault: ['mentionedVaultOpen', "Crank the brass sluice wheel on the far wall to dump the floodwater into the lower drain. And don't force the raw prism straight into the belfry drum—clamp its brass collar first."],
+  react_mural: ['mentionedMural', 'We swore to hide the prism the night the false-lantern wreckers came ashore. Elspeth carved that relief so a true Kestrel tuner—never a thief—could bring Vellum Key back to light.'],
+  silent_bells: ['askedSilentBells', "The night the brig Hesper grazed our shoal, your sister Elspeth pulled the Sea-Glass Prism from the drum and silenced the bells so wreckers couldn't hijack the beam."],
+  cellar_dial: ['askedCellar', 'Aye—the keeper\'s rhyme: "Moon draws the outer ring, Trident rules the middle tide, Compass keeps the inner heart." Line those at twelve o\'clock on the parlor hatch, then turn the belfry key.', ['dial_verse', 'The Three-Ring Tide Lock', 'Outer: Crescent Moon. Middle: Harbor Trident. Inner: Storm Compass. Requires the Tide-Vault Key.']],
+  spyglass_wreck: ['askedHesper', "That blinking wick on the reef is the Hesper's old stern-lamp, still bobbing on an iron buoy. Once our Fresnel prism turns overhead, no hull will lose the channel to that ghost-light again."],
+};
+
 export function handleHalvorTopic(state, topicId, audio) {
-  const m = state.npcMemory;
   if (audio) audio.playClick(480);
-
-  switch (topicId) {
-    case 'leave':
-      state.dialogue = null;
-      state.dialogueChoices = null;
-      return;
-
-    case 'celebrate_beacon':
-      showDialogue(
-        state,
-        'halvor',
-        'Look at that amber arc slicing the squall! Every trawler beyond the headland will steer clean of the teeth tonight. Elspeth would be grinning ear to ear.',
-        [{ id: 'leave', label: 'Good watch, Halvor.', asked: false }]
-      );
-      return;
-
-    case 'react_pier_bell':
-      m.mentionedPierBell = true;
-      addJournalEntry(
-        state,
-        'halvor_bell_memory',
-        'Halvor\'s Memory of the Mooring Bell',
-        'Ringing the repaired pier bell stirred Old Halvor\'s memory: the belfry\'s three Salt Bells open a hidden latch when chimed in the Hesper cadence.'
-      );
-      showDialogue(
-        state,
-        'halvor',
-        'Heard it in my ribs! Twenty years ago Elspeth wired the three belfry Salt Bells to a brass chime-box—strike the right storm stanza up there and the cellar key drops right into your palm.',
-        buildHalvorTopics(state)
-      );
-      return;
-
-    case 'react_stanza':
-      m.mentionedSteamedNote = true;
-      showDialogue(
-        state,
-        'halvor',
-        'Ebb, Flood, Slack, then Ebb again... aye, that\'s the harbor truce cadence! Take your tuning fork up the spiral stairs—those three bronze bells have been waiting on a steady hand.',
-        buildHalvorTopics(state)
-      );
-      return;
-
-    case 'react_vault':
-      m.mentionedVaultOpen = true;
-      showDialogue(
-        state,
-        'halvor',
-        'Turn the brass sluice wheel on the far wall to dump the floodwater into the lower drain. And don\'t force the raw prism straight into the belfry drum—it needs a threaded brass lens collar.',
-        buildHalvorTopics(state)
-      );
-      return;
-
-    case 'react_mural':
-      m.mentionedMural = true;
-      showDialogue(
-        state,
-        'halvor',
-        'We swore to hide the prism the night the false-lantern wreckers came ashore. Elspeth carved that relief so a true Kestrel tuner—never a thief—could bring Vellum Key back to light.',
-        buildHalvorTopics(state)
-      );
-      return;
-
-    case 'silent_bells':
-      m.askedSilentBells = true;
-      showDialogue(
-        state,
-        'halvor',
-        'The night the brig Hesper grazed our shoal, your sister Elspeth pulled the Sea-Glass Prism from the drum and silenced the bells so wreckers couldn\'t hijack the beam. She locked the clues in plain sight for a tuner\'s ear.',
-        buildHalvorTopics(state)
-      );
-      return;
-
-    case 'cellar_dial':
-      m.askedCellar = true;
-      addJournalEntry(
-        state,
-        'dial_verse',
-        'The Three-Ring Tide Lock',
-        'Outer ring: Crescent Moon (☽). Middle ring: Harbor Trident (♆). Inner ring: Storm Compass (✦). Requires the Tide-Vault Key.'
-      );
-      showDialogue(
-        state,
-        'halvor',
-        'Aye—the old keeper\'s rhyme: "Moon draws the outer ring, Trident rules the middle tide, Compass keeps the inner heart." Line those three at twelve o\'clock on the parlor hatch, then turn the belfry key.',
-        buildHalvorTopics(state)
-      );
-      return;
-
-    case 'spyglass_wreck':
-      m.askedHesper = true;
-      showDialogue(
-        state,
-        'halvor',
-        'That blinking wick on the reef is the Hesper\'s old stern-lamp, still bobbing on an iron buoy. Once the Fresnel prism turns overhead, no hull will ever lose the channel to that ghost-light again.',
-        buildHalvorTopics(state)
-      );
-      return;
-
-    default:
-      state.dialogue = null;
-      state.dialogueChoices = null;
+  if (topicId === 'leave') { state.dialogue = null; state.dialogueChoices = null; return; }
+  if (topicId === 'celebrate_beacon') {
+    return halvor(state, 'Look at that amber arc slicing the squall! Every trawler beyond the headland will steer clean of the teeth tonight. Elspeth would be grinning ear to ear.', [{ id: 'leave', label: 'Good watch, Halvor.', asked: false }]);
   }
+  const entry = HALVOR_TOPICS[topicId];
+  if (!entry) { state.dialogue = null; state.dialogueChoices = null; return; }
+  state.npcMemory[entry[0]] = true;
+  if (entry[2]) addJournalEntry(state, entry[2][0], entry[2][1], entry[2][2]);
+  halvor(state, entry[1], buildHalvorTopics(state));
 }
 
 export function combineInventoryItems(state, itemA, itemB, audio) {
@@ -238,35 +97,24 @@ export function combineInventoryItems(state, itemA, itemB, audio) {
     removeInventoryItem(state, 'lens_collar');
     addInventoryItem(state, 'mounted_prism');
     state.selectedItem = 'mounted_prism';
-    addJournalEntry(
-      state,
-      'prism_mounted',
-      'Mounted Fresnel Prism Ready',
-      'Seated the Sea-Glass Prism cleanly inside the threaded Brass Lens Collar. It is ready to lock into the belfry Fresnel drum.'
-    );
+    spawnSparks(state, state.player.x, state.player.y - 80, '255,232,148', 18);
+    addJournalEntry(state, 'prism_mounted', 'Mounted Fresnel Prism Ready', 'Seated the Sea-Glass Prism cleanly inside the threaded Brass Lens Collar for the belfry drum.');
     if (audio) audio.playUnlockChord();
-    showDialogue(
-      state,
-      'maren',
-      'The cut crystal seats into the threaded brass collar with a crisp, bell-bright click. Now it will lock straight into the belfry drum.'
-    );
+    maren(state, 'The cut crystal seats into the threaded brass collar with a crisp, bell-bright click. Now it will lock straight into the belfry drum.');
     return true;
   }
 
-  // Bespoke, story-grounded witty rejections instead of generic text
   if (audio) audio.playClick(210);
   const a = ITEM_CATALOG[itemA]?.shortName ?? itemA;
   const b = ITEM_CATALOG[itemB]?.shortName ?? itemB;
-
-  if (pair.includes('tuning_fork') && pair.includes('bell_clapper')) {
-    showDialogue(state, 'maren', 'Striking the loose clapper with my fork gives a pleasant G-note, though it belongs hung inside the pier\'s mooring bell.');
-  } else if (pair.includes('waxed_note') && pair.includes('iron_pinchers')) {
-    showDialogue(state, 'maren', 'Scraping sea-wax off with oiled iron pinchers would tear the vellum. Gentle steam will melt it cleanly.');
-  } else if (pair.includes('sea_glass_prism') && pair.includes('iron_pinchers')) {
-    showDialogue(state, 'maren', 'Iron jaws on hand-ground sea-glass? Elspeth would haunt me from the belfry. It needs a proper brass collar.');
-  } else {
-    showDialogue(state, 'maren', `The ${a} and the ${b} have their own places in this lighthouse—forcing them together won't wake Vellum Key.`);
-  }
+  const quips = {
+    'bell_clapper+tuning_fork': "Striking the loose clapper gives a sweet G-note, though it belongs hung inside the pier's mooring bell.",
+    'iron_pinchers+waxed_note': 'Scraping sea-wax off with oiled pinchers would shred the vellum. Gentle kettle steam will lift it cleanly.',
+    'iron_pinchers+sea_glass_prism': 'Iron jaws on hand-ground sea-glass? Elspeth would haunt me from the belfry. It needs a proper brass collar.',
+    'sea_glass_prism+tuning_fork': 'Holding the humming fork near the crystal wakes a faint golden tremor—pure optical flint.',
+    'iron_pinchers+vault_key': "The trident-bitted key is clean brass—no rust to shear. It wants the parlor cellar hatch's spindle.",
+  };
+  maren(state, quips[pair] ?? `The ${a} and the ${b} have their own places in this tower—forcing them together won't wake Vellum Key.`);
   return false;
 }
 
@@ -275,486 +123,196 @@ export function interactHotspot(state, hotspot, itemId, audio) {
   const m = state.npcMemory;
   const id = hotspot.id;
 
-  // Handle exits cleanly when no item is held
   const isExit = typeof hotspot.isExit === 'function' ? hotspot.isExit(state) : Boolean(hotspot.isExit);
-  if (isExit && !itemId) {
-    beginRoomTransition(state, hotspot.targetRoom, audio);
-    return;
-  }
+  if (isExit && !itemId) return beginRoomTransition(state, hotspot.targetRoom, audio);
 
-  triggerReachGesture(state, hotspot.rect.x + hotspot.rect.w * 0.5);
+  const cx = hotspot.rect.x + hotspot.rect.w * 0.5;
+  const cy = hotspot.rect.y + hotspot.rect.h * 0.45;
+  triggerReachGesture(state, cx);
 
-  // ---------------- ROOM 1: LOW-TIDE PIER ----------------
   if (id === 'old_halvor') {
-    if (!itemId) {
-      openHalvorDialogue(state, audio);
-      return;
-    }
-    if (itemId === 'waxed_note') {
-      showDialogue(
-        state,
-        'halvor',
-        'Tallow-sealed brine-ink, eh? My brazier would scorch it black—hold it over the kettle spout inside the parlor hearth instead.'
-      );
-      return;
-    }
-    if (itemId === 'revealed_stanza') {
-      m.mentionedSteamedNote = true;
-      showDialogue(
-        state,
-        'halvor',
-        '"Ebb, Flood, Slack, Ebb"... Elspeth\'s own hand! Carry that rhyme up to the three belfry Salt Bells, Maren.'
-      );
-      return;
-    }
-    if (itemId === 'bell_clapper') {
-      showDialogue(
-        state,
-        'halvor',
-        'My eyes don\'t deceive me—that\'s the pier bell\'s own bronze clapper! Hang it back in the mooring frame and let the bay hear it.'
-      );
-      return;
-    }
-    if (itemId === 'sea_glass_prism' || itemId === 'mounted_prism') {
-      showDialogue(
-        state,
-        'halvor',
-        'Sweet tide... she really did keep the prism safe all these winters! Get it up to the belfry drum before the squall breaks!'
-      );
-      return;
-    }
-    showDialogue(
-      state,
-      'halvor',
-      `Keep hold of that ${ITEM_CATALOG[itemId].shortName}, Maren—my old knuckles are only good for stoking this brazier tonight.`
-    );
-    return;
+    if (!itemId) return openHalvorDialogue(state, audio);
+    if (itemId === 'revealed_stanza') m.mentionedSteamedNote = true;
+    if (itemId === 'tuning_fork' && audio) audio.playBell('slack');
+    const lines = {
+      waxed_note: 'Tallow-sealed brine-ink, eh? My brazier would scorch it black—hold it over the kettle spout inside the parlor hearth instead.',
+      revealed_stanza: '"Ebb, Flood, Slack, Ebb"... Elspeth\'s own hand! Carry that rhyme up to the three belfry Salt Bells, Maren.',
+      bell_clapper: "My eyes don't deceive me—that's the pier bell's own bronze clapper! Hang it back in the mooring yoke and let the bay hear it.",
+      tuning_fork: "Heh—still carries Elspeth's true pitch. Save that chime for the three bronze Salt Bells up in the cupola.",
+      sea_glass_prism: 'Sweet tide... she really did keep the prism safe all these winters! Get it up to the belfry drum before the squall breaks!',
+      mounted_prism: 'Sweet tide... she really did keep the prism safe all these winters! Get it up to the belfry drum before the squall breaks!',
+    };
+    return halvor(state, lines[itemId] ?? `Keep hold of that ${ITEM_CATALOG[itemId].shortName}, Maren—my old knuckles are only good for stoking this brazier tonight.`);
   }
 
   if (id === 'tide_ledger') {
-    if (itemId) {
-      showDialogue(state, 'maren', 'No need to press anything against the ledger—its salt-stiff pages are already legible by sconce light.');
-      return;
-    }
+    if (itemId) return maren(state, 'No need to press anything against the ledger—its salt-stiff pages are already legible by sconce light.');
     m.sawLedger = true;
-    const count = bumpInspectCount(state, id);
-    addJournalEntry(
-      state,
-      'dial_verse',
-      'The Three-Ring Tide Lock',
-      'Pier Tide Ledger verse: "Moon draws the outer ring (☽), Trident rules the middle tide (♆), Compass keeps the inner heart (✦)."'
-    );
+    const n = bumpInspectCount(state, id);
+    addJournalEntry(state, 'dial_verse', 'The Three-Ring Tide Lock', 'Pier Tide Ledger: "Moon draws the outer ring, Trident rules the middle tide, Compass keeps the inner heart."');
     if (audio) audio.playClick(540);
-    if (count === 1) {
-      showDialogue(
-        state,
-        'maren',
-        'Chained to the bollard: "Moon draws the outer ring, Trident rules the middle tide, Compass keeps the inner heart." I\'ve copied the verse into my journal.'
-      );
-    } else {
-      showDialogue(
-        state,
-        'maren',
-        'Beneath the tide tables, Elspeth penciled a margin date from twenty winters back: "Outer ☽ · Middle ♆ · Inner ✦. Never give the beam to false pilots."'
-      );
-    }
-    return;
+    return maren(state, n === 1 ? 'Chained to the bollard: "Moon draws the outer ring, Trident rules the middle tide, Compass keeps the inner heart." Copied into my journal.' : 'Beneath the tide tables, Elspeth penciled: "Outer Crescent · Middle Trident · Inner Compass. Never yield the beam to false pilots."');
   }
 
   if (id === 'driftwood_crate') {
-    if (f.crateOpened) {
-      showDialogue(state, 'maren', 'Only damp sea-straw and snapped iron rivets left inside the crate. Its lens collar and bronze clapper are already safe with me.');
-      return;
-    }
+    if (f.crateOpened) return maren(state, 'Only damp sea-straw and snapped rivets left inside. Its lens collar and bronze clapper are already safe with me.');
     if (itemId === 'iron_pinchers') {
       f.crateOpened = true;
       addInventoryItem(state, 'lens_collar');
       addInventoryItem(state, 'bell_clapper');
       state.selectedItem = null;
-      addJournalEntry(
-        state,
-        'crate_salvage',
-        'Salvaged Brass Lens Collar & Clapper',
-        'Snapped the rusted pier crate clasp with the oiled pinchers. Recovered a threaded Brass Lens Collar and the pier\'s Bronze Bell Clapper.'
-      );
+      spawnSparks(state, cx, cy, '255,206,114', 18);
+      addJournalEntry(state, 'crate_salvage', 'Salvaged Lens Collar & Clapper', 'Snapped the rusted pier crate clasp with the oiled pinchers. Recovered a Brass Lens Collar and Bronze Bell Clapper.');
       if (audio) audio.playUnlockChord();
-      showDialogue(
-        state,
-        'maren',
-        'The oiled pinchers bite through the rusted clasp! Wrapped in oilcloth inside: a threaded Brass Lens Collar and a solid Bronze Bell Clapper.'
-      );
-      return;
+      return maren(state, 'The oiled pinchers bite cleanly through the rusted clasp! Wrapped in oilcloth inside: a threaded Brass Lens Collar and a solid Bronze Bell Clapper.');
     }
-    const count = bumpInspectCount(state, id);
-    if (itemId) {
-      showDialogue(state, 'maren', `The salt-welded iron clasp laughs at my ${ITEM_CATALOG[itemId].shortName}. I need heavy oiled iron pinchers from the workshop.`);
-    } else if (count === 1) {
-      showDialogue(state, 'maren', 'A founder\'s salvage chest wedged between the pilings. Its rusted iron clasp is seized shut—heavy workshop pinchers would snap it right off.');
-    } else {
-      showDialogue(state, 'maren', 'Through the warped slats I can see waxed oilcloth and a glint of machined brass. Definitely worth prying open.');
-    }
-    return;
+    const n = bumpInspectCount(state, id);
+    if (itemId) return maren(state, `The salt-welded clasp laughs at my ${ITEM_CATALOG[itemId].shortName}. I need heavy oiled iron pinchers from the workshop.`);
+    return maren(state, n === 1 ? "A founder's salvage chest wedged beside the pilings. Its rusted clasp is seized shut—heavy workshop pinchers would snap it right off." : 'Through the warped slats I spy waxed oilcloth and machined brass. Definitely worth prying open.');
   }
 
   if (id === 'mooring_bell') {
     if (itemId === 'bell_clapper' && !f.pierBellRepaired) {
       f.pierBellRepaired = true;
       removeInventoryItem(state, 'bell_clapper');
+      spawnSparks(state, cx, cy + 20, '255,226,134', 16);
       if (audio) audio.playBell('pier');
-      showDialogue(
-        state,
-        'maren',
-        'I hook the bronze clapper home and swing the lanyard—a deep, honest harbor toll rolls out over the dark surf! Old Halvor nearly jumps off his stool.'
-      );
-      return;
+      return maren(state, 'I hook the bronze clapper home and pull the lanyard—a deep, honest harbor toll rolls across the dark surf! Old Halvor nearly jumps off his barrel.');
     }
     if (itemId === 'tuning_fork') {
       if (audio) audio.playBell('pier');
-      showDialogue(
-        state,
-        'maren',
-        f.pierBellRepaired
-          ? 'The mooring bell sings back in pure bronze sympathy with my tuning fork.'
-          : 'Tapping the rim gives a hollow shimmer—the bronze is sound, it\'s simply missing its internal clapper.'
-      );
-      return;
+      return maren(state, f.pierBellRepaired ? 'The mooring bell sings back in pure bronze sympathy with my tuning fork.' : "Tapping the rim wakes a hollow shimmer—the bronze is sound, it's simply missing its clapper.");
     }
     if (f.pierBellRepaired) {
       if (audio) audio.playBell('pier');
-      showDialogue(state, 'maren', 'I give the mooring bell a gentle pull. Its low toll answers the harbor swells—Halvor nods with a proud grin.');
-    } else {
-      const count = bumpInspectCount(state, id);
-      showDialogue(
-        state,
-        'maren',
-        count === 1
-          ? 'Vellum Key\'s bronze mooring bell hangs silent beneath its salt-grey yoke. Someone unhooked the clapper years ago.'
-          : 'Green verdigris streaks the skirt, yet the crown is uncracked. Find its bronze clapper and it\'ll sing again.'
-      );
+      return maren(state, 'I give the mooring bell a gentle pull. Its low toll answers the swells—Halvor nods with a proud grin.');
     }
-    return;
+    const n = bumpInspectCount(state, id);
+    return maren(state, n === 1 ? "Vellum Key's bronze mooring bell hangs silent beneath its salt-grey yoke. Someone unhooked the clapper years ago." : "Green verdigris streaks the skirt, yet the crown is uncracked. Find its bronze clapper and it'll sing again.");
   }
 
-  // ---------------- ROOM 2: BELLHOUSE PARLOR ----------------
   if (id === 'hearth_kettle') {
     if (itemId === 'waxed_note' && !f.noteSteamed) {
       f.noteSteamed = true;
       removeInventoryItem(state, 'waxed_note');
       addInventoryItem(state, 'revealed_stanza');
       state.selectedItem = null;
-      addJournalEntry(
-        state,
-        'bell_stanza',
-        'The Salt Bells Stanza',
-        'Steamed the tallow seal over the parlor kettle. Brine-ink stanza: EBB → FLOOD → SLACK → EBB.'
-      );
+      spawnSparks(state, 372, 336, '255,224,146', 18);
+      addJournalEntry(state, 'bell_stanza', 'The Salt Bells Stanza', 'Steamed the tallow seal over the parlor kettle. Brine-ink stanza: EBB → FLOOD → SLACK → EBB.');
       if (audio) audio.playSteamReveal();
-      showDialogue(
-        state,
-        'maren',
-        'Warm steam lifts the pale tallow seal and wakes amber brine-ink: "Strike first the Ebb, then Flood\'s tall crest; let Slack draw breath, then Ebb to rest."'
-      );
-      return;
+      return maren(state, 'Warm steam lifts the pale tallow seal and wakes amber brine-ink: "Strike first the Ebb, then Flood\'s tall crest; let Slack draw breath, then Ebb to rest."');
     }
-    if (itemId === 'revealed_stanza') {
-      showDialogue(state, 'maren', 'The brine-ink stanza is already clear as daylight—more steam would only curl the vellum.');
-      return;
-    }
-    if (itemId) {
-      showDialogue(state, 'maren', `Holding the ${ITEM_CATALOG[itemId].shortName} in kettle steam accomplishes little except fogging my cuffs.`);
-      return;
-    }
-    const count = bumpInspectCount(state, id);
-    showDialogue(
-      state,
-      'maren',
-      count === 1
-        ? 'Peat embers glow beneath a copper brine-kettle, sending a steady plume of white steam up the chimney. Warm enough to melt stubborn sea-wax.'
-        : 'The hearth smells of driftwood, clove oil, and boiled salt—just the way Elspeth kept the workshop on gale nights.'
-    );
-    return;
+    if (itemId === 'revealed_stanza') return maren(state, 'The brine-ink stanza is already clear as daylight—more steam would only curl the vellum.');
+    if (itemId) return maren(state, `Holding the ${ITEM_CATALOG[itemId].shortName} in kettle steam accomplishes little except fogging my cuffs.`);
+    const n = bumpInspectCount(state, id);
+    return maren(state, n === 1 ? 'Peat embers glow beneath a hammered copper kettle, sending a steady plume of white steam up the chimney. Warm enough to melt stubborn sea-wax.' : 'The hearth smells of driftwood, clove oil, and boiled salt—just how Elspeth kept the parlor on gale nights.');
   }
 
   if (id === 'workbench') {
     if (!f.pinchersTaken && !itemId) {
       f.pinchersTaken = true;
       addInventoryItem(state, 'iron_pinchers');
+      spawnSparks(state, cx, cy, '248,222,152', 12);
       if (audio) audio.playClick(560);
-      showDialogue(
-        state,
-        'maren',
-        'Beneath a sheet of bell-tuning sketches lie Elspeth\'s Oiled Iron Pinchers—still slick with whale-oil and sharp at the jaws. I\'ll take them.'
-      );
-      return;
+      return maren(state, "Beneath a sheet of bell-tuning sketches lie Elspeth's Oiled Iron Pinchers—still slick with whale-oil and sharp at the jaws. I'll take them.");
     }
-    const count = bumpInspectCount(state, id);
-    if (itemId) {
-      showDialogue(state, 'maren', 'Everything I need to assemble stays right in my hands—combine matching items directly in my satchel.');
-    } else {
-      showDialogue(
-        state,
-        'maren',
-        count === 1
-          ? 'Calipers, wax molds, and copper shavings cover the oak slab. A charcoal note in the corner warns: "Fresnel crystal requires its threaded brass lens collar."'
-          : 'Every chisel still rests in its grooved notch, as if Elspeth only stepped upstairs to check the lantern for a minute.'
-      );
-    }
-    return;
+    const n = bumpInspectCount(state, id);
+    if (itemId) return maren(state, 'No vise needed—I can fit matching optical parts together directly inside my bottom satchel.');
+    return maren(state, n === 1 ? 'Calipers, wax molds, and copper shavings cover the oak slab. A charcoal note warns: "Fresnel crystal requires its threaded brass lens collar."' : 'Every chisel still rests in its grooved notch, as if Elspeth only stepped upstairs for a minute.');
   }
 
   if (id === 'tide_clock') {
-    const count = bumpInspectCount(state, id);
-    if (itemId) {
-      showDialogue(state, 'maren', 'Best not poke inside the clockworks—its brass pendulum is the only faithful pulse left in this tower.');
-      return;
-    }
+    const n = bumpInspectCount(state, id);
+    if (itemId === 'tuning_fork') { if (audio) audio.playBell('ebb'); return maren(state, 'The pendulum rod hums softly in sympathy with my low-C fork—Elspeth tuned even the clock case.'); }
+    if (itemId) return maren(state, 'Best not poke inside the clockworks—its brass pendulum is the only faithful pulse left in this tower.');
     if (audio) audio.playClick(410);
-    showDialogue(
-      state,
-      'maren',
-      count === 1
-        ? 'A mahogany harbor tide-clock ticking unhurriedly toward low water. Its brass moon-phase dial mirrors the three coastal intervals: Ebb, Slack, and Flood.'
-        : 'Behind the curved glass, the pendulum sweeps with calm finality. Every twenty-eight seconds it sighs like a retreating wave.'
-    );
-    return;
+    return maren(state, n === 1 ? 'A mahogany harbor tide-clock ticking unhurriedly toward low water. Its moon-phase dial mirrors Ebb, Slack, and Flood.' : 'Behind the curved glass, the brass pendulum sweeps with calm finality, sighing like a retreating wave.');
   }
 
-  if (id === 'cellar_hatch') {
-    if (f.vaultUnlocked) {
-      beginRoomTransition(state, 'vault', audio);
-      return;
-    }
-    // Opening the tactile 3-ring brass tide lock close-up puzzle!
-    openPuzzle(state, 'dial', audio);
-    return;
-  }
-
-  // ---------------- ROOM 3: LANTERN BELFRY ----------------
-  if (id === 'salt_bells') {
-    openPuzzle(state, 'bells', audio);
-    return;
-  }
+  if (id === 'cellar_hatch') return f.vaultUnlocked ? beginRoomTransition(state, 'vault', audio) : openPuzzle(state, 'dial', audio);
+  if (id === 'salt_bells') return openPuzzle(state, 'bells', audio);
 
   if (id === 'lookout_spyglass') {
     m.sawSpyglass = true;
-    const count = bumpInspectCount(state, id);
+    const n = bumpInspectCount(state, id);
     if (audio) audio.playClick(520);
-    if (f.beaconLit) {
-      showDialogue(
-        state,
-        'maren',
-        'Through the rain-washed lens, our golden sweep clears Hesper Shoal—two distant trawlers have already altered course for the safe channel!'
-      );
-    } else if (count === 1) {
-      addJournalEntry(
-        state,
-        'hesper_shoal',
-        'The Ghost-Light on Hesper Shoal',
-        'Through the belfry spyglass, a faint buoy lantern still blinks on Hesper Shoal where the brig ran aground twenty winters ago.'
-      );
-      showDialogue(
-        state,
-        'maren',
-        'Through the drenched cupola glass, a pale buoy-lamp winks out on Hesper Shoal. Without this lighthouse turning, ships mistake that reef for open water.'
-      );
-    } else {
-      showDialogue(
-        state,
-        'maren',
-        'Black swells hammer the granite teeth below. Even Old Halvor\'s pier brazier looks no bigger than an ember from up here.'
-      );
+    if (f.beaconLit) return maren(state, 'Through the rain-washed lens, our golden sweep clears Hesper Shoal—two trawlers have already altered course for the safe channel!');
+    if (n === 1) {
+      addJournalEntry(state, 'hesper_shoal', 'Ghost-Light on Hesper Shoal', 'Through the belfry spyglass, a faint buoy lantern still blinks on Hesper Shoal where the brig ran aground.');
+      return maren(state, 'Through the drenched cupola glass, a pale buoy-lamp winks on Hesper Shoal. Without this beacon turning, ships mistake that reef for open water.');
     }
-    return;
+    return maren(state, "Black swells hammer the granite teeth below. Even Old Halvor's pier brazier looks no bigger than an ember from up here.");
   }
 
   if (id === 'fresnel_drum') {
-    if (f.beaconLit) {
-      showDialogue(
-        state,
-        'maren',
-        'The rekindled Fresnel prism turns with silent grace, pouring a broad golden ribbon across Vellum Key and the storm-dark bay.'
-      );
-      return;
-    }
-
+    if (f.beaconLit) return maren(state, 'The rekindled Fresnel prism sweeps a broad golden ribbon across Vellum Key and the storm-dark bay.');
     if (itemId === 'iron_pinchers') {
-      if (f.drumUnjammed) {
-        showDialogue(state, 'maren', 'The brass ratchet is already free and oiled—only the mounted prism is missing from the optical carriage.');
-      } else {
-        f.drumUnjammed = true;
-        state.selectedItem = null;
-        if (audio) audio.playUnlockChord();
-        showDialogue(
-          state,
-          'maren',
-          'With a sharp metallic snap, the oiled pinchers shear away the salt-seized ratchet pin! The optical carriage swings open, ready for a mounted prism.'
-        );
-      }
-      return;
+      if (f.drumUnjammed) return maren(state, 'The brass ratchet is already free—only the mounted prism is missing.');
+      f.drumUnjammed = true;
+      state.selectedItem = null;
+      spawnSparks(state, 690, 210, '255,198,108', 18);
+      if (audio) audio.playUnlockChord();
+      return maren(state, 'With a sharp metallic snap, the pinchers shear the rusted ratchet pin! The optical carriage swings open.');
     }
-
-    if (itemId === 'sea_glass_prism') {
-      showDialogue(
-        state,
-        'maren',
-        'The raw Sea-Glass Prism is too narrow to seat straight into the carriage—it needs its threaded Brass Lens Collar attached first.'
-      );
-      return;
-    }
-
+    if (itemId === 'sea_glass_prism') return maren(state, 'The raw Sea-Glass Prism is too narrow to seat straight in—clamp its Brass Lens Collar first.');
     if (itemId === 'mounted_prism') {
-      if (!f.drumUnjammed) {
-        showDialogue(
-          state,
-          'maren',
-          'The corroded brass ratchet still jams the carriage gate shut! I need to free it with the Oiled Iron Pinchers first.'
-        );
-        return;
-      }
-      // GRAND CLIMAX!
+      if (!f.drumUnjammed) return maren(state, 'The rusted brass ratchet still jams the carriage! Shear it free with the Oiled Iron Pinchers first.');
       removeInventoryItem(state, 'mounted_prism');
       f.beaconLit = true;
-      f.beaconWarmup = 0.05;
+      f.beaconWarmup = 0.08;
       state.selectedItem = null;
-      addJournalEntry(
-        state,
-        'beacon_rekindled',
-        'Vellum Key Rekindled',
-        'Mounted the Sea-Glass Prism into the freed Fresnel drum. The golden lighthouse beam sweeps the storm channel once more.'
-      );
+      spawnSparks(state, 690, 210, '255,244,178', 28);
+      addJournalEntry(state, 'beacon_rekindled', 'Vellum Key Rekindled', 'Mounted the Sea-Glass Prism into the Fresnel drum. The golden lighthouse beam sweeps the bay once more.');
       if (audio) audio.playBeaconClimax();
       state.mode = 'epilogue';
       state.cursor.label = '';
       state.cursor.hotspotId = null;
-      showDialogue(
-        state,
-        'maren',
-        'The Mounted Fresnel Prism locks home! Whale-oil fire catches the facets, a golden shaft splits the storm, and all three Salt Bells answer in chorus!'
-      );
-      return;
+      return maren(state, 'The Mounted Prism locks home! Whale-oil fire catches its facets, a golden shaft splits the storm, and all three Salt Bells answer!');
     }
-
-    const count = bumpInspectCount(state, id);
-    if (f.drumUnjammed) {
-      showDialogue(
-        state,
-        'maren',
-        'The freed optical carriage waits around the brass wick—just needs the Sea-Glass Prism seated in its threaded brass lens collar.'
-      );
-    } else if (count === 1) {
-      showDialogue(
-        state,
-        'maren',
-        'The great Fresnel drum stands dark and empty at its heart. A salt-corroded ratchet pin jams the carriage door shut—oiled iron pinchers could break it loose.'
-      );
-    } else {
-      showDialogue(
-        state,
-        'maren',
-        'Stamped inside the brass frame: "Seat prism in threaded lens collar before rotation." Clear enough, once the jammed ratchet gives way.'
-      );
-    }
-    return;
+    const n = bumpInspectCount(state, id);
+    if (f.drumUnjammed) return maren(state, 'The freed optical carriage awaits the Sea-Glass Prism seated in its brass lens collar.');
+    return maren(state, n === 1 ? 'The great Fresnel drum stands dark. A salt-corroded ratchet pin jams its carriage—oiled pinchers could shear it loose.' : 'Stamped inside the brass frame: "Seat prism in threaded lens collar before rotation."');
   }
 
-  // ---------------- ROOM 4: SUNKEN TIDE VAULT ----------------
   if (id === 'barnacle_mural') {
     m.sawMural = true;
-    const count = bumpInspectCount(state, id);
-    addJournalEntry(
-      state,
-      'elspeth_mural',
-      'Elspeth\'s Vault Relief',
-      'Carved into the cistern wall: Elspeth Kestrel sealed the Sea-Glass Prism in the flooded vault to deny wreckers the lighthouse beam.'
-    );
+    const n = bumpInspectCount(state, id);
+    addJournalEntry(state, 'elspeth_mural', "Elspeth's Vault Relief", 'Carved into the cistern wall: Elspeth Kestrel sealed the Sea-Glass Prism in the flooded vault to deny wreckers the beam.');
     if (audio) audio.playClick(430);
-    showDialogue(
-      state,
-      'maren',
-      count === 1
-        ? 'Carved beneath bioluminescent moss: a figure in a storm-coat lowering a glowing prism into the cistern. Elspeth\'s initials—E.K.—sit beside three carved bells.'
-        : 'Now I understand why Halvor stayed on that wet pier twenty winters. He wasn\'t mourning a ruined tower—he was guarding my sister\'s promise.'
-    );
-    return;
+    return maren(state, n === 1 ? "Chiseled beneath bioluminescent barnacles: a hooded keeper lowering a glowing prism into the cistern. Elspeth's initials—E.K.—sit beneath three carved bells." : "Now I understand why Halvor kept watch on that wet pier twenty winters. He wasn't mourning a ruin—he was guarding my sister's vow.");
   }
 
   if (id === 'sluice_wheel') {
-    if (f.vaultDrained) {
-      showDialogue(state, 'maren', 'The brass sluice wheel is cranked wide open; the cistern floor glistens dry down to the reliquary steps.');
-      return;
-    }
+    if (f.vaultDrained) return maren(state, 'The brass sluice wheel is cranked wide open; only a glassy shallow reflection pool remains below the reliquary steps.');
     f.vaultDrained = true;
+    spawnSparks(state, cx, cy, '122,246,224', 16);
     if (audio) audio.playUnlockChord();
-    showDialogue(
-      state,
-      'maren',
-      'I lean my weight into the heavy brass sluice wheel. Iron grates roar open below, and the dark emerald tide rushes out of the vault, unveiling the reliquary pedestal!'
-    );
-    return;
+    return maren(state, 'I lean my weight into the heavy brass sluice wheel. Iron grates roar open below, draining the emerald tide and unveiling the radiant Sea-Glass Prism!');
   }
 
   if (id === 'reliquary_pedestal') {
-    if (f.prismTaken) {
-      showDialogue(state, 'maren', 'The carved stone cradle stands dry and empty, still faintly warm where the Sea-Glass Prism rested for twenty winters.');
-      return;
-    }
-    if (!f.vaultDrained) {
-      showDialogue(
-        state,
-        'maren',
-        'Something radiant gleams beneath waist-deep black tidewater on that stone pedestal! I should turn the brass sluice wheel to drain the cistern first.'
-      );
-      return;
-    }
+    if (f.prismTaken) return maren(state, 'The carved limestone cradle stands empty, still faintly warm where the Sea-Glass Prism rested for twenty winters.');
+    if (!f.vaultDrained) return maren(state, 'Something radiant gleams beneath waist-deep dark tidewater on that stone pedestal! Turn the brass sluice wheel to drain the cistern first.');
     f.prismTaken = true;
     addInventoryItem(state, 'sea_glass_prism');
-    addJournalEntry(
-      state,
-      'prism_found',
-      'Sea-Glass Prism Recovered',
-      'Drained the Sunken Tide Vault and lifted the radiant Sea-Glass Prism from its stone reliquary.'
-    );
+    spawnSparks(state, 658, 292, '255,244,174', 22);
+    addJournalEntry(state, 'prism_found', 'Sea-Glass Prism Recovered', 'Drained the Sunken Tide Vault and lifted the radiant Sea-Glass Prism from its carved stone reliquary.');
     if (audio) audio.playUnlockChord();
-    showDialogue(
-      state,
-      'maren',
-      'I lift the Sea-Glass Prism from its salt-wet stone cradle. Even in the dark vault it hums with trapped golden light!'
-    );
-    return;
+    maren(state, 'I lift the Sea-Glass Prism from its wet limestone cradle. Even in the dark vault it hums with trapped golden light!');
   }
 }
 
 export function getContextualHint(state) {
   const f = state.flags;
-  if (f.beaconLit) {
-    return 'Vellum Key is rekindled! Speak with Old Halvor on the Low-Tide Pier to hear his parting words.';
-  }
-  if (!f.pinchersTaken) {
-    return 'Step through the arched door into the Bellhouse Parlor and inspect the Bell-Founder\'s Workbench for tools.';
-  }
-  if (!f.noteSteamed) {
-    return 'Your Waxed Harbor Note says "Hold where salt meets steam." Select it in your satchel and use it on the Steaming Hearth Kettle in the Parlor.';
-  }
-  if (!f.crateOpened) {
-    return 'Return to the Low-Tide Pier and use the Oiled Iron Pinchers on the rusted Driftwood Crate by the pilings.';
-  }
-  if (!f.bellsSolved) {
-    return 'Climb the spiral stairs to the Lantern Belfry and ring the Three Salt Bells in the steamed stanza\'s order: EBB → FLOOD → SLACK → EBB.';
-  }
-  if (!f.vaultUnlocked) {
-    return 'Check the Salt-Crusted Tide Ledger on the Pier (or ask Old Halvor), then unlock the Parlor\'s Brass Tide-Vault Hatch: Outer ☽, Middle ♆, Inner ✦, plus the Tide-Vault Key.';
-  }
-  if (!f.vaultDrained) {
-    return 'Descend into the Sunken Tide Vault and turn the Brass Sluice Wheel on the right wall to drain the seawater.';
-  }
-  if (!f.prismTaken) {
-    return 'Now that the vault is drained, take the radiant Sea-Glass Prism from the Reliquary Pedestal.';
-  }
-  if (state.inventory.includes('sea_glass_prism') && state.inventory.includes('lens_collar')) {
-    return 'Combine the Sea-Glass Prism with the Brass Lens Collar directly inside your bottom satchel.';
-  }
-  if (!f.drumUnjammed) {
-    return 'Up in the Lantern Belfry, use the Oiled Iron Pinchers on the Fresnel Lantern Drum to break loose its corroded ratchet.';
-  }
-  return 'Place the Mounted Fresnel Prism into the unjammed Fresnel Lantern Drum in the Belfry to ignite Vellum Key!';
+  if (f.beaconLit) return 'Vellum Key is rekindled! Speak with Old Halvor on the Pier for his parting words.';
+  if (!f.pinchersTaken) return "Enter the Bellhouse Parlor and inspect the Workbench for Elspeth's tools.";
+  if (!f.noteSteamed) return 'Select your Waxed Note and hold it over the Steaming Hearth Kettle in the Parlor.';
+  if (!f.crateOpened) return 'Return to the Low-Tide Pier and use Oiled Pinchers on the rusted Driftwood Crate.';
+  if (!f.bellsSolved) return 'Climb to the Belfry and chime the Three Salt Bells: EBB → FLOOD → SLACK → EBB.';
+  if (!f.vaultUnlocked) return "Read the Pier Tide Ledger (or ask Halvor), then unlock the Parlor Hatch: Crescent, Trident, Compass + Vault Key.";
+  if (!f.vaultDrained) return 'Descend into the Sunken Tide Vault and turn the Brass Sluice Wheel on the right wall.';
+  if (!f.prismTaken) return 'Take the radiant Sea-Glass Prism from the drained Reliquary Pedestal.';
+  if (state.inventory.includes('sea_glass_prism') && state.inventory.includes('lens_collar')) return 'Combine Sea-Glass Prism + Brass Lens Collar in your satchel.';
+  if (!f.drumUnjammed) return 'In the Belfry, use Oiled Pinchers on the Fresnel Drum to free its corroded ratchet.';
+  return 'Mount the Fresnel Prism into the unjammed Belfry Drum to ignite Vellum Key!';
 }
